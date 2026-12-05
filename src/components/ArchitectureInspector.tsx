@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
 import { Download, Upload, RotateCcw } from 'lucide-react';
+import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import type { LearnedExample, LogEntry, ModelSnapshot } from '../types/model';
 
 interface ArchitectureInspectorProps {
   snapshot: ModelSnapshot;
   examples: LearnedExample[];
   logs: LogEntry[];
+  lang: AppLanguage;
   onExportZip: () => void;
   onImportFile: (file: File) => void;
   onResetAll: () => void;
@@ -16,6 +18,7 @@ export function ArchitectureInspector({
   snapshot,
   examples,
   logs,
+  lang,
   onExportZip,
   onImportFile,
   onResetAll,
@@ -24,6 +27,9 @@ export function ArchitectureInspector({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<'arch' | 'examples'>('arch');
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const t = DICTIONARIES[lang] || DICTIONARIES.ar;
+  const isRtl = lang === 'ar';
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -37,49 +43,51 @@ export function ArchitectureInspector({
     {
       label:
         snapshot.wordRepetitionMode === 'allow_repeat'
-          ? 'المفردات (أساسية / إجمالي النسخ)'
-          : 'المفردات (Vocab)',
+          ? `${t.inspectorVocab} (${isRtl ? 'أساسية / إجمالي' : 'Base / Total'})`
+          : t.inspectorVocab,
       value:
         snapshot.wordRepetitionMode === 'allow_repeat'
           ? `${snapshot.uniqueBaseWordsCount.toLocaleString('en-US')} / ${snapshot.vocabCount.toLocaleString('en-US')}`
-          : `${snapshot.vocabCount.toLocaleString('en-US')} كلمة`,
+          : `${snapshot.vocabCount.toLocaleString('en-US')}`,
     },
     {
-      label: 'سياسة التكرار لكل كلمة',
+      label: t.inspectorRepeatPolicy,
       value:
         snapshot.wordRepetitionMode === 'unique'
-          ? 'كلمة واحدة (1×)'
-          : `تكرار حتى ${snapshot.maxRepeatsPerWord}× (${snapshot.repeatedVariantsCount} نسخة)`,
+          ? (isRtl ? 'كلمة واحدة (1×)' : 'Unique (1×)')
+          : (isRtl
+              ? `تكرار حتى ${snapshot.maxRepeatsPerWord}× (${snapshot.repeatedVariantsCount} نسخة)`
+              : `Up to ${snapshot.maxRepeatsPerWord}× (${snapshot.repeatedVariantsCount} var)`),
     },
     {
-      label: 'خانات الوزن لكل مدخل',
-      value: `${snapshot.perWordSlots.toLocaleString('en-US')} خانة`,
+      label: t.inspectorSlots,
+      value: `${snapshot.perWordSlots.toLocaleString('en-US')}`,
     },
     {
-      label: 'الأوزان النشطة المعدلة',
+      label: t.inspectorActiveWeights,
       value: snapshot.activeWordSlotsCount.toLocaleString('en-US'),
     },
     {
-      label: 'أوزان المحول المشتركة',
+      label: t.inspectorSharedWeights,
       value: snapshot.sharedTransformerWeights.toLocaleString('en-US'),
     },
     {
-      label: 'إجمالي خانات الوزن',
+      label: t.inspectorTotalWeights,
       value: snapshot.totalWeights.toLocaleString('en-US'),
     },
     {
-      label: 'أبعاد وبنية المحول',
+      label: t.inspectorDimensions,
       value:
         snapshot.totalWeights === 0
-          ? `0 مهيأة (${snapshot.layersCount}×${snapshot.numHeads} · بُعد ${snapshot.dim}×${snapshot.hiddenDim})`
-          : `${snapshot.layersCount}×${snapshot.numHeads} · بُعد ${snapshot.dim}×${snapshot.hiddenDim} · سياق ${snapshot.contextLength}`,
+          ? `0 (${snapshot.layersCount}×${snapshot.numHeads} · ${snapshot.dim}×${snapshot.hiddenDim})`
+          : `${snapshot.layersCount}×${snapshot.numHeads} · ${snapshot.dim}×${snapshot.hiddenDim} · Ctx ${snapshot.contextLength}`,
     },
     {
-      label: 'خطوات التدريب / تحديثات السياق',
+      label: t.inspectorTrainSteps,
       value: `${snapshot.totalTrain.toLocaleString('en-US')} / ${snapshot.repeatedWordUpdates.toLocaleString('en-US')}`,
     },
     {
-      label: 'الأمثلة / الانتقالات',
+      label: t.inspectorTransitions,
       value: `${snapshot.examplesCount.toLocaleString('en-US')} / ${snapshot.transitionsCount.toLocaleString('en-US')}`,
     },
   ];
@@ -87,19 +95,20 @@ export function ArchitectureInspector({
   return (
     <section
       id="architecture-panel"
-      aria-label="فحص البنية وسجل العمليات"
+      aria-label={t.inspectorTitle}
       className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-stretch"
+      dir={isRtl ? 'rtl' : 'ltr'}
     >
-      {/* Left / Right in RTL: Architecture & Model Management */}
+      {/* Architecture & Model Management */}
       <div className="lg:col-span-7 flex flex-col rounded-xl border border-slate-800 bg-[#111A2C]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
           <h2 className="font-display text-base font-bold text-slate-100">
-            حالة البنية والأمثلة المتعلمة
+            {t.inspectorTitle}
           </h2>
 
           <div
             role="tablist"
-            aria-label="أقسام فحص النموذج"
+            aria-label={t.inspectorTitle}
             className="flex items-center gap-1 rounded-lg bg-[#070B14] p-1 border border-slate-800"
           >
             <button
@@ -113,7 +122,7 @@ export function ArchitectureInspector({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              مواصفات البنية
+              {t.inspectorTabArch}
             </button>
             <button
               type="button"
@@ -126,7 +135,7 @@ export function ArchitectureInspector({
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              الأمثلة ({examples.length})
+              {t.inspectorTabExamples(examples.length)}
             </button>
           </div>
         </div>
@@ -148,34 +157,36 @@ export function ArchitectureInspector({
                 ))}
               </div>
               <p className="mt-4 text-xs leading-relaxed text-slate-400">
-                قانون التوليد الصارم: {snapshot.wordRepetitionMode === 'unique'
-                  ? 'الكلمة لا تتكرر في القاموس، وتستخرج الردود من الخانات السياقية ومسار الانتقالات مع منع التكرار.'
-                  : `يُسمح بإنشاء حتى ${snapshot.maxRepeatsPerWord} نسخ سياقية للكلمة عند اختلاف محيطها، وتُدمج تنبؤاتها النظيفة عند توليد الرد.`}
+                {snapshot.wordRepetitionMode === 'unique'
+                  ? t.inspectorLawUnique
+                  : t.inspectorLawRepeat(snapshot.maxRepeatsPerWord)}
               </p>
             </>
           ) : (
             <div className="max-h-56 overflow-y-auto">
               {examples.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-500">
-                  لا توجد أمثلة مدربة بعد — ابدأ بتدريب النموذج لعرض الأوزان والأمثلة هنا
+                  {t.inspectorNoExamples}
                 </div>
               ) : (
-                <table className="w-full text-right text-xs">
+                <table className={`w-full text-xs ${isRtl ? 'text-right' : 'text-left'}`}>
                   <thead>
                     <tr className="border-b border-slate-800 text-slate-400">
-                      <th className="pb-2 font-medium">السؤال / المدخل</th>
-                      <th className="pb-2 font-medium">الرد المتعلم</th>
-                      <th className="pb-2 text-left font-medium">الوزن</th>
+                      <th className="pb-2 font-medium">{t.inspectorTableQuestion}</th>
+                      <th className="pb-2 font-medium">{t.inspectorTableAnswer}</th>
+                      <th className={`pb-2 font-medium ${isRtl ? 'text-left' : 'text-right'}`}>
+                        {t.inspectorTableWeight}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
                     {examples.slice(0, 50).map((ex, index) => (
                       <tr key={index} className="hover:bg-slate-800/30">
-                        <td className="py-2 pl-3 text-slate-300">
-                          {ex.qText || 'وحدة مباشرة'}
+                        <td className={`py-2 text-slate-300 ${isRtl ? 'pl-3' : 'pr-3'}`}>
+                          {ex.qText || (isRtl ? 'وحدة مباشرة' : 'Direct Unit')}
                         </td>
-                        <td className="py-2 pl-3 text-slate-100">{ex.aText}</td>
-                        <td className="py-2 text-left font-mono text-emerald-400 tabular-nums">
+                        <td className={`py-2 text-slate-100 ${isRtl ? 'pl-3' : 'pr-3'}`}>{ex.aText}</td>
+                        <td className={`py-2 font-mono text-emerald-400 tabular-nums ${isRtl ? 'text-left' : 'text-right'}`}>
                           {ex.weight}
                         </td>
                       </tr>
@@ -195,7 +206,7 @@ export function ArchitectureInspector({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>تصدير النموذج (ZIP)</span>
+            <span>{t.inspectorExportZip}</span>
           </button>
 
           <button
@@ -204,7 +215,7 @@ export function ArchitectureInspector({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>استيراد نموذج (.json / .zip)</span>
+            <span>{t.inspectorImport}</span>
           </button>
           <input
             ref={fileInputRef}
@@ -218,14 +229,14 @@ export function ArchitectureInspector({
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="mr-auto inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20 transition-colors whitespace-nowrap cursor-pointer"
+              className={`${isRtl ? 'mr-auto' : 'ml-auto'} inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-xs font-medium text-red-300 hover:bg-red-500/20 transition-colors whitespace-nowrap cursor-pointer`}
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>تصفير — ارجع فارغ</span>
+              <span>{t.inspectorReset}</span>
             </button>
           ) : (
-            <div className="mr-auto flex items-center gap-2">
-              <span className="text-xs text-red-300">تأكيد التصفير؟</span>
+            <div className={`${isRtl ? 'mr-auto' : 'ml-auto'} flex items-center gap-2`}>
+              <span className="text-xs text-red-300">{t.inspectorConfirmReset}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -234,14 +245,14 @@ export function ArchitectureInspector({
                 }}
                 className="rounded-lg bg-red-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-400 transition-colors cursor-pointer"
               >
-                نعم، صفّر
+                {t.inspectorYesReset}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
                 className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
               >
-                إلغاء
+                {t.cancel}
               </button>
             </div>
           )}
@@ -252,7 +263,7 @@ export function ArchitectureInspector({
       <div className="lg:col-span-5 flex flex-col rounded-xl border border-slate-800 bg-[#111A2C]">
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
           <h2 className="font-display text-base font-bold text-slate-100">
-            سجل التدريب والاستدلال
+            {t.inspectorLogsTitle}
           </h2>
           <button
             type="button"
@@ -260,14 +271,14 @@ export function ArchitectureInspector({
             disabled={logs.length === 0}
             className="text-xs text-slate-400 hover:text-slate-200 disabled:opacity-40 cursor-pointer"
           >
-            مسح السجل
+            {t.inspectorClearLogs}
           </button>
         </div>
 
         <div className="flex-1 max-h-[290px] overflow-y-auto bg-[#070B14] p-4 font-mono text-xs leading-relaxed space-y-1.5 rounded-b-xl">
           {logs.length === 0 ? (
             <div className="py-8 text-center text-slate-500">
-              السجل فارغ
+              {t.inspectorLogsEmpty}
             </div>
           ) : (
             logs.map((entry) => (

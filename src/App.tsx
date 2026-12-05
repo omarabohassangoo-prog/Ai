@@ -38,7 +38,7 @@ import type {
   TrainingProgress,
   WordRepetitionMode,
 } from './types/model';
-import type { AppLanguage } from './types/i18n';
+import { DICTIONARIES, type AppLanguage } from './types/i18n';
 import type { WorkerOutgoingMessage } from './workers/trainingWorker';
 
 function formatNow(): string {
@@ -72,6 +72,7 @@ export default function App() {
     useState<ModelAutoProfile | null>(null);
   const [lang, setLang] = useState<AppLanguage>('ar');
   const [isCertOpen, setIsCertOpen] = useState<boolean>(false);
+  const t = DICTIONARIES[lang] || DICTIONARIES.ar;
 
   const [messages, setMessages] = useState<MemoryMessage[]>([]);
   const [isThinking, setIsThinking] = useState<boolean>(false);
@@ -743,21 +744,21 @@ export default function App() {
         <section className="flex flex-col gap-2 border-b border-slate-800/80 pb-5">
           <div className="flex flex-wrap items-baseline justify-between gap-4">
             <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-100 sm:text-3xl">
-              منصة الذكاء الاصطناعي الفائق — بنية كاملة بتعديل الوزن فقط
+              {t.appName}
             </h1>
             <span className="text-xs text-slate-400">
-              محرك عصبي محلي · {snapshot.layersCount} طبقات × {snapshot.numHeads} رؤوس · بُعد {snapshot.dim}×{snapshot.hiddenDim} · AdamW + Web Worker
+              {t.appSubtitle(snapshot.layersCount, snapshot.numHeads, snapshot.dim, snapshot.hiddenDim)}
             </span>
           </div>
           <p className="max-w-3xl text-sm leading-relaxed text-slate-400">
             {snapshot.wordRepetitionMode === 'unique'
-              ? `قانون التشغيل الحالي: كلمة واحدة في القاموس لا تتكرر، ولكل كلمة ${snapshot.perWordSlots.toLocaleString('en-US')} خانة وزن تُحدَّد تلقائياً مع حفظ الأوزان السابقة.`
-              : `قانون التشغيل الحالي: السماح بتكرار حتى ${snapshot.maxRepeatsPerWord} نسخ سياقية لكل كلمة (لكل نسخة ${snapshot.perWordSlots.toLocaleString('en-US')} خانة وزن) لفصل المعاني المتعددة وتحسين دقة الرد.`}{' '}
-            يتدرب النموذج بالانتشار الخلفي الكامل عبر {snapshot.layersCount} طبقات متعددة الرؤوس (RMSNorm + SiLU + AdamW + {snapshot.subwordBuckets} جذر صرفي) ويدمج ذاكرة المحادثة لتوليد الردود عصبياً كلمة بكلمة.
+              ? t.appLawUnique(snapshot.perWordSlots)
+              : t.appLawRepeat(snapshot.maxRepeatsPerWord, snapshot.perWordSlots)}{' '}
+            {t.appBackpropDesc(snapshot.layersCount, snapshot.subwordBuckets)}
           </p>
         </section>
 
-        {/* Model Auto-Profile Bar (صغير / نفس السوق / نفس البشر) */}
+        {/* Model Auto-Profile Bar (Small / Market / Human-Scale) */}
         <ModelAutoProfileBar
           activeProfileId={detectMatchingAutoProfile({
             architecture: {
@@ -797,7 +798,7 @@ export default function App() {
         />
 
         {/* 4-Column Tabular Metrics & Loss Curve */}
-        <MetricsOverview snapshot={snapshot} />
+        <MetricsOverview snapshot={snapshot} lang={lang} />
 
         {/* Live Neural Network Graph */}
         <NeuralNetworkCanvas
@@ -805,6 +806,7 @@ export default function App() {
           snapshot={snapshot}
           phase={networkPhase}
           isTraining={progress.active}
+          lang={lang}
           onTriggerPulse={handleTriggerPulse}
           onApplyArchitecture={handleApplyArchitecture}
           onExportBlueprint={handleExportBlueprint}
@@ -817,6 +819,7 @@ export default function App() {
           onRunEvolutionCycle={handleRunEvolutionCycle}
           onAskSelf={handleAskSelf}
           onStageGapToTrain={handleStageGapToTrain}
+          lang={lang}
         />
 
         {/* Row 1: Chat & Thinking + Reply Method Explanation */}
@@ -833,10 +836,11 @@ export default function App() {
               isThinking={isThinking}
               onSend={handleSendChat}
               onClearChat={handleClearChat}
+              lang={lang}
             />
           </div>
           <div className="lg:col-span-5">
-            <ReplyGuidePanel snapshot={snapshot} />
+            <ReplyGuidePanel snapshot={snapshot} lang={lang} />
           </div>
         </div>
 
@@ -857,6 +861,7 @@ export default function App() {
               progress={progress}
               onStartTraining={handleStartTraining}
               onStopTraining={handleStopTraining}
+              lang={lang}
               onSamplesInserted={({ mode, count, categoryLabel }) =>
                 appendLog(
                   `تم ${mode === 'replace' ? 'إدراج' : 'إضافة'} ${count} نص تدريب من مجال «${categoryLabel}» في حقل التدريب.`,
@@ -866,7 +871,7 @@ export default function App() {
             />
           </div>
           <div className="lg:col-span-5">
-            <TrainingGuidePanel snapshot={snapshot} />
+            <TrainingGuidePanel snapshot={snapshot} lang={lang} />
           </div>
         </div>
 
@@ -875,6 +880,7 @@ export default function App() {
           snapshot={snapshot}
           examples={examples}
           logs={logs}
+          lang={lang}
           onExportZip={handleExportZip}
           onImportFile={handleImportFile}
           onResetAll={handleResetAll}

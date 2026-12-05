@@ -7,6 +7,7 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react';
+import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import {
   ARCHITECTURE_PRESETS,
   assessArchitectureScale,
@@ -29,6 +30,7 @@ interface NeuralNetworkCanvasProps {
   snapshot: ModelSnapshot;
   phase: NetworkPhase;
   isTraining: boolean;
+  lang: AppLanguage;
   onTriggerPulse: () => void;
   onApplyArchitecture: (next: NetworkArchitectureConfig) => void;
   onExportBlueprint: (
@@ -55,17 +57,18 @@ const SUBWORD_OPTIONS = [
   128, 256, 512, 1024, 2048, 4096, 16384, 65536, 131072,
 ];
 
-function phaseLabel(phase: NetworkPhase, initialized: boolean): string {
-  if (!initialized) return 'فارغة (0 أوزان)';
+function phaseLabel(phase: NetworkPhase, initialized: boolean, lang: AppLanguage): string {
+  const isAr = lang === 'ar';
+  if (!initialized) return isAr ? 'فارغة (0 أوزان)' : 'Empty (0 weights)';
   switch (phase) {
     case 'training':
-      return 'تدريب حي وتحديث الأوزان';
+      return isAr ? 'تدريب حي وتحديث الأوزان' : 'Live training & weight updates';
     case 'thinking':
-      return 'تفكير وتمرير أمامي';
+      return isAr ? 'تفكير وتمرير أمامي' : 'Thinking & forward pass';
     case 'answering':
-      return 'استخراج الرد من الأوزان';
+      return isAr ? 'استخراج الرد من الأوزان' : 'Extracting reply from weights';
     default:
-      return 'مهيأة وجاهزة';
+      return isAr ? 'مهيأة وجاهزة' : 'Initialized & ready';
   }
 }
 
@@ -88,10 +91,14 @@ export function NeuralNetworkCanvas({
   snapshot,
   phase,
   isTraining,
+  lang,
   onTriggerPulse,
   onApplyArchitecture,
   onExportBlueprint,
 }: NeuralNetworkCanvasProps) {
+  const t = DICTIONARIES[lang] || DICTIONARIES.ar;
+  const isRtl = lang === 'ar';
+
   const currentConfig: NetworkArchitectureConfig = useMemo(
     () => ({
       dim: snapshot.dim,
@@ -119,8 +126,13 @@ export function NeuralNetworkCanvas({
   const telemetryRef = useRef<NetworkTelemetry>(telemetry);
   const configRef = useRef<NetworkArchitectureConfig>(currentConfig);
   const phaseRef = useRef<NetworkPhase>(phase);
+  const isRtlRef = useRef<boolean>(isRtl);
   const pulseBoostRef = useRef<number>(0);
   const lastStepIdRef = useRef<number>(telemetry.stepId);
+
+  useEffect(() => {
+    isRtlRef.current = isRtl;
+  }, [isRtl]);
 
   useEffect(() => {
     setDraftConfig(currentConfig);
@@ -176,6 +188,7 @@ export function NeuralNetworkCanvas({
         const data = telemetryRef.current;
         const cfg = configRef.current;
         const curPhase = phaseRef.current;
+        const rtl = isRtlRef.current;
 
         if (curPhase === 'idle') {
           pulseBoostRef.current = Math.max(0, pulseBoostRef.current - 0.015);
@@ -186,12 +199,12 @@ export function NeuralNetworkCanvas({
         const compactStages = cfg.layersCount > 8;
         const midLayerIdx = Math.ceil(cfg.layersCount / 2);
         const stageLabels: Array<{ title: string; sub: string }> = [
-          { title: 'التضمين', sub: `Emb ${cfg.dim}` },
+          { title: rtl ? 'التضمين' : 'Embed', sub: `Emb ${cfg.dim}` },
         ];
         for (let l = 1; l <= cfg.layersCount; l++) {
           if (compactStages) {
             stageLabels.push({
-              title: `ط${l}`,
+              title: rtl ? `ط${l}` : `L${l}`,
               sub:
                 l === midLayerIdx
                   ? `${cfg.layersCount}L·${cfg.numHeads}H·${cfg.hiddenDim}`
@@ -199,12 +212,12 @@ export function NeuralNetworkCanvas({
             });
           } else {
             stageLabels.push({
-              title: `طبقة ${l}`,
+              title: rtl ? `طبقة ${l}` : `Layer ${l}`,
               sub: `${cfg.numHeads}H·${cfg.hiddenDim}`,
             });
           }
         }
-        stageLabels.push({ title: 'الإخراج', sub: 'Head' });
+        stageLabels.push({ title: rtl ? 'الإخراج' : 'Output', sub: 'Head' });
 
         const nodesPerStage = [
           6,
@@ -220,9 +233,12 @@ export function NeuralNetworkCanvas({
         const stageCount = nodesPerStage.length;
 
         // RTL: stage 0 (Embedding) on the right, last stage (Head) on the left
+        // LTR: stage 0 (Embedding) on the left, last stage (Head) on the right
         const positions: Array<Array<{ x: number; y: number }>> = [];
         for (let s = 0; s < stageCount; s++) {
-          const x = width - padX - (s / Math.max(1, stageCount - 1)) * usableW;
+          const x = rtl
+            ? width - padX - (s / Math.max(1, stageCount - 1)) * usableW
+            : padX + (s / Math.max(1, stageCount - 1)) * usableW;
           const count = nodesPerStage[s];
           const col: Array<{ x: number; y: number }> = [];
           for (let i = 0; i < count; i++) {
@@ -455,27 +471,32 @@ export function NeuralNetworkCanvas({
   return (
     <section
       id="neural-network"
-      aria-label="رسم الشبكة العصبية الحية وتعديل الأبعاد"
+      aria-label={t.canvasTitle}
       className="rounded-xl border border-slate-800 bg-[#111A2C]"
+      dir={isRtl ? 'rtl' : 'ltr'}
     >
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 px-5 py-4">
         <div>
           <h2 className="font-display text-base font-bold text-slate-100">
-            الشبكة العصبية الحية ({snapshot.layersCount} طبقات ×{' '}
-            {snapshot.numHeads} رؤوس · بُعد {snapshot.dim})
+            {t.canvasTitle} ({snapshot.layersCount} {t.canvasLayersLabel} ×{' '}
+            {snapshot.numHeads} {t.canvasHeadsLabel} · {t.canvasDimLabel} {snapshot.dim})
           </h2>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
-            <span>الحالة: {phaseLabel(phase, telemetry.initialized)}</span>
+            <span>{isRtl ? 'الحالة:' : 'Status:'} {phaseLabel(phase, telemetry.initialized, lang)}</span>
             <span aria-hidden="true" className="text-slate-600">
               ·
             </span>
             <span className="font-mono tabular-nums">
-              النبضة #{telemetry.stepId.toLocaleString('en-US')}
+              {isRtl ? 'النبضة' : 'Pulse'} #{telemetry.stepId.toLocaleString('en-US')}
             </span>
             <span aria-hidden="true" className="text-slate-600">
               ·
             </span>
-            <span>الأخضر: وزن موجب · الأزرق: وزن سالب · الذهبي: تفكير/تحديث</span>
+            <span>
+              {isRtl
+                ? 'الأخضر: وزن موجب · الأزرق: وزن سالب · الذهبي: تفكير/تحديث'
+                : 'Green: Pos weight · Blue: Neg weight · Amber: Thinking/Update'}
+            </span>
           </div>
         </div>
 
@@ -492,8 +513,8 @@ export function NeuralNetworkCanvas({
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
               {showCustomControls
-                ? 'إخفاء الأبعاد المخصصة'
-                : 'تعديل أبعاد الشبكة'}
+                ? (isRtl ? 'إخفاء الأبعاد المخصصة' : 'Hide Custom Dims')
+                : (isRtl ? 'تعديل أبعاد الشبكة' : 'Edit Network Dimensions')}
             </span>
           </button>
 
@@ -504,7 +525,7 @@ export function NeuralNetworkCanvas({
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Activity className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-            <span>نبض تمرير أمامي</span>
+            <span>{t.canvasPulseBtn}</span>
           </button>
         </div>
       </div>
@@ -514,7 +535,7 @@ export function NeuralNetworkCanvas({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-slate-300">
-              سعات المتصفح الفعلية:
+              {isRtl ? 'سعات المتصفح الفعلية:' : 'Browser Physical Capacities:'}
             </span>
             {ARCHITECTURE_PRESETS.map((preset) => {
               const isActive = configsEqual(draftConfig, preset.config);
@@ -532,7 +553,7 @@ export function NeuralNetworkCanvas({
                   }`}
                 >
                   <span>{preset.label}</span>
-                  <span className="mr-1.5 font-mono text-[10px] text-slate-400">
+                  <span className={`${isRtl ? 'mr-1.5' : 'ml-1.5'} font-mono text-[10px] text-slate-400`}>
                     ({preset.config.layersCount}×{preset.config.dim})
                   </span>
                 </button>
@@ -541,7 +562,7 @@ export function NeuralNetworkCanvas({
           </div>
 
           <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-            أوزان النواة: ~{formatCompactCountAr(draftAssessment.sharedParams)} (
+            {isRtl ? 'أوزان النواة:' : 'Core Weights:'} ~{isRtl ? formatCompactCountAr(draftAssessment.sharedParams) : draftAssessment.sharedParams.toLocaleString('en-US')} (
             {formatBytesCompact(draftAssessment.adamWBytes)} RAM)
           </span>
         </div>
@@ -549,7 +570,7 @@ export function NeuralNetworkCanvas({
         {/* Scale Ladder up to Human Brain */}
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
           <span className="text-xs font-semibold text-sky-300">
-            سُلّم التوسع حتى الحجم البشري (مخطط عتادي):
+            {isRtl ? 'سُلّم التوسع حتى الحجم البشري (مخطط عتادي):' : 'Hardware Scale Ladder (Blueprint):'}
           </span>
           {MACRO_SCALE_PRESETS.map((preset) => {
             const isActive = configsEqual(draftConfig, preset.config);
@@ -579,7 +600,7 @@ export function NeuralNetworkCanvas({
                 htmlFor="arch-dim"
                 className="mb-1 block text-[11px] text-slate-400"
               >
-                بُعد التضمين (Dim)
+                {t.canvasDimLabel} (Dim)
               </label>
               <select
                 id="arch-dim"
@@ -593,7 +614,7 @@ export function NeuralNetworkCanvas({
                 {dimOptions.map((v) => (
                   <option key={v} value={v}>
                     {v.toLocaleString('en-US')}
-                    {v > 384 ? ' (خادم/بشري)' : ''}
+                    {v > 384 ? (isRtl ? ' (خادم/بشري)' : ' (Server/Human)') : ''}
                   </option>
                 ))}
               </select>
@@ -604,7 +625,7 @@ export function NeuralNetworkCanvas({
                 htmlFor="arch-layers"
                 className="mb-1 block text-[11px] text-slate-400"
               >
-                عدد الطبقات (Layers)
+                {t.canvasLayersLabel} (Layers)
               </label>
               <select
                 id="arch-layers"
@@ -617,7 +638,7 @@ export function NeuralNetworkCanvas({
               >
                 {layerOptions.map((v) => (
                   <option key={v} value={v}>
-                    {v} طبقة{v > 16 ? ' (خادم)' : ''}
+                    {v} {isRtl ? 'طبقة' : 'L'}{v > 16 ? (isRtl ? ' (خادم)' : ' (Server)') : ''}
                   </option>
                 ))}
               </select>
@@ -628,7 +649,7 @@ export function NeuralNetworkCanvas({
                 htmlFor="arch-heads"
                 className="mb-1 block text-[11px] text-slate-400"
               >
-                رؤوس الانتباه (Heads)
+                {t.canvasHeadsLabel} (Heads)
               </label>
               <select
                 id="arch-heads"
@@ -641,7 +662,7 @@ export function NeuralNetworkCanvas({
               >
                 {validHeads.map((h) => (
                   <option key={h} value={h}>
-                    {h} ({Math.floor(draftConfig.dim / h)}/رأس)
+                    {h} ({Math.floor(draftConfig.dim / h)}/head)
                   </option>
                 ))}
               </select>
@@ -652,7 +673,7 @@ export function NeuralNetworkCanvas({
                 htmlFor="arch-hidden"
                 className="mb-1 block text-[11px] text-slate-400"
               >
-                البُعد المخفي (MLP)
+                {isRtl ? 'البُعد المخفي (MLP)' : 'Hidden Dim (MLP)'}
               </label>
               <select
                 id="arch-hidden"
@@ -676,7 +697,7 @@ export function NeuralNetworkCanvas({
                 htmlFor="arch-context"
                 className="mb-1 block text-[11px] text-slate-400"
               >
-                طول السياق (Tokens)
+                {t.canvasContextLabel} (Tokens)
               </label>
               <select
                 id="arch-context"
@@ -689,7 +710,7 @@ export function NeuralNetworkCanvas({
               >
                 {contextOptions.map((v) => (
                   <option key={v} value={v}>
-                    {v.toLocaleString('en-US')} كلمة
+                    {v.toLocaleString('en-US')} {isRtl ? 'كلمة' : 'tok'}
                   </option>
                 ))}
               </select>
@@ -700,7 +721,7 @@ export function NeuralNetworkCanvas({
                 htmlFor="arch-subword"
                 className="mb-1 block text-[11px] text-slate-400"
               >
-                الجذور الصرفية
+                {t.canvasSubwordLabel}
               </label>
               <select
                 id="arch-subword"
@@ -713,7 +734,7 @@ export function NeuralNetworkCanvas({
               >
                 {subwordOptions.map((v) => (
                   <option key={v} value={v}>
-                    {v.toLocaleString('en-US')} جذر
+                    {v.toLocaleString('en-US')} {isRtl ? 'جذر' : 'roots'}
                   </option>
                 ))}
               </select>
@@ -727,9 +748,9 @@ export function NeuralNetworkCanvas({
           hasPendingDraft && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
               <span className="text-amber-200">
-                تغيير أبعاد الشبكة من ({snapshot.layersCount}×{snapshot.dim})
-                إلى ({draftConfig.layersCount}×{draftConfig.dim}) يتطلب تصفير
-                الأوزان القديمة مع بقاء نصوص التدريب جاهزة.
+                {isRtl
+                  ? `تغيير أبعاد الشبكة من (${snapshot.layersCount}×${snapshot.dim}) إلى (${draftConfig.layersCount}×${draftConfig.dim}) يتطلب تصفير الأوزان القديمة مع بقاء نصوص التدريب جاهزة.`
+                  : `Changing dimensions from (${snapshot.layersCount}×${snapshot.dim}) to (${draftConfig.layersCount}×${draftConfig.dim}) requires resetting weights while keeping training corpus.`}
               </span>
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -739,7 +760,7 @@ export function NeuralNetworkCanvas({
                   className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-3 py-1 font-semibold text-slate-950 hover:bg-amber-400 transition-colors cursor-pointer"
                 >
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>تطبيق الأبعاد الجديدة</span>
+                  <span>{t.canvasApplyArch}</span>
                 </button>
                 <button
                   type="button"
@@ -748,7 +769,7 @@ export function NeuralNetworkCanvas({
                   className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1 text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                  <span>تراجع</span>
+                  <span>{t.cancel}</span>
                 </button>
               </div>
             </div>
@@ -768,11 +789,9 @@ export function NeuralNetworkCanvas({
                     {draftAssessment.tierLabel}
                   </div>
                   <p className="mt-1 text-slate-300 leading-relaxed">
-                    هذا المقياس يتجاوز ذاكرة المتصفح الفعلية (
-                    {draftAssessment.blockingReasons.join(' · ')})؛ لذلك تبقى
-                    الشبكة العاملة حالياً على ({snapshot.layersCount}×
-                    {snapshot.dim}) دون تجميد المتصفح، ويمكنك تصدير هذا المخطط
-                    لتشغيله على عتاد سحابي أو التبديل لأقصى سعة متصفح فعلية.
+                    {isRtl
+                      ? `هذا المقياس يتجاوز ذاكرة المتصفح الفعلية (${draftAssessment.blockingReasons.join(' · ')})؛ لذلك تبقى الشبكة العاملة حالياً على (${snapshot.layersCount}×${snapshot.dim}) دون تجميد المتصفح، ويمكنك تصدير هذا المخطط لتشغيله على عتاد سحابي أو التبديل لأقصى سعة متصفح فعلية.`
+                      : `This scale exceeds physical browser memory (${draftAssessment.blockingReasons.join(' · ')}); the active engine remains on (${snapshot.layersCount}×${snapshot.dim}) to prevent freezing. You can export this blueprint or run at maximum browser capacity.`}
                   </p>
                 </div>
               </div>
@@ -781,15 +800,15 @@ export function NeuralNetworkCanvas({
             <div className="grid grid-cols-2 gap-3 border-y border-slate-800 py-2.5 sm:grid-cols-4">
               <div>
                 <div className="text-[11px] text-slate-400">
-                  الوصلات / المعاملات
+                  {isRtl ? 'الوصلات / المعاملات' : 'Synapses / Parameters'}
                 </div>
                 <div className="mt-0.5 font-mono font-semibold text-slate-100 tabular-nums">
-                  {formatCompactCountAr(draftAssessment.sharedParams)}
+                  {isRtl ? formatCompactCountAr(draftAssessment.sharedParams) : draftAssessment.sharedParams.toLocaleString('en-US')}
                 </div>
               </div>
               <div>
                 <div className="text-[11px] text-slate-400">
-                  ذاكرة التدريب (AdamW FP32)
+                  {isRtl ? 'ذاكرة التدريب (AdamW FP32)' : 'Training RAM (AdamW FP32)'}
                 </div>
                 <div className="mt-0.5 font-mono font-semibold text-amber-300 tabular-nums">
                   {formatBytesCompact(draftAssessment.adamWBytes)}
@@ -797,7 +816,7 @@ export function NeuralNetworkCanvas({
               </div>
               <div>
                 <div className="text-[11px] text-slate-400">
-                  ذاكرة الاستدلال (BF16)
+                  {isRtl ? 'ذاكرة الاستدلال (BF16)' : 'Inference RAM (BF16)'}
                 </div>
                 <div className="mt-0.5 font-mono font-semibold text-emerald-300 tabular-nums">
                   {formatBytesCompact(draftAssessment.bf16Bytes)}
@@ -806,12 +825,12 @@ export function NeuralNetworkCanvas({
               <div>
                 <div className="text-[11px] text-slate-400">
                   {draftAssessment.tierCategory === 'human_brain_equivalent'
-                    ? 'مقارنة بالدماغ البشري (100T)'
-                    : 'بطاقات H100 (80GB) المطلوبة'}
+                    ? (isRtl ? 'مقارنة بالدماغ البشري (100T)' : 'Human Brain Scale (100T)')
+                    : (isRtl ? 'بطاقات H100 (80GB) المطلوبة' : 'H100 GPUs (80GB) Required')}
                 </div>
                 <div className="mt-0.5 font-mono font-semibold text-sky-300 tabular-nums">
                   {draftAssessment.tierCategory === 'human_brain_equivalent'
-                    ? `${Math.min(100, draftAssessment.humanBrainSynapseRatio * 100).toFixed(1)}% (~20 واط بيولوجياً)`
+                    ? `${Math.min(100, draftAssessment.humanBrainSynapseRatio * 100).toFixed(1)}% (~20W)`
                     : `${draftAssessment.requiredH100Gpus.toLocaleString('en-US')} GPU`}
                 </div>
               </div>
@@ -825,7 +844,7 @@ export function NeuralNetworkCanvas({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 font-medium text-sky-200 hover:bg-sky-500/25 transition-colors cursor-pointer"
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>تصدير مخطط البنية (Blueprint JSON)</span>
+                  <span>{t.canvasExportBlueprint}</span>
                 </button>
 
                 <button
@@ -839,8 +858,9 @@ export function NeuralNetworkCanvas({
                 >
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>
-                    تشغيل بأقصى سعة متصفح فعلية ({browserMaxPreset.config.layersCount}
-                    ×{browserMaxPreset.config.dim})
+                    {isRtl
+                      ? `تشغيل بأقصى سعة متصفح فعلية (${browserMaxPreset.config.layersCount}×${browserMaxPreset.config.dim})`
+                      : `Run at Max Browser Scale (${browserMaxPreset.config.layersCount}×${browserMaxPreset.config.dim})`}
                   </span>
                 </button>
               </div>
@@ -851,7 +871,7 @@ export function NeuralNetworkCanvas({
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-700 px-2.5 py-1.5 text-slate-300 hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                <span>العودة للأبعاد النشطة</span>
+                <span>{isRtl ? 'العودة للأبعاد النشطة' : 'Revert to Active Dims'}</span>
               </button>
             </div>
           </div>
@@ -865,13 +885,14 @@ export function NeuralNetworkCanvas({
             <canvas
               ref={canvasRef}
               className="block h-full w-full"
-              aria-label="رسم تفاعلي لطبقات وأوزان الشبكة العصبية"
+              aria-label={t.canvasTitle}
             />
             {!telemetry.initialized && (
               <div className="pointer-events-none absolute inset-x-0 top-4 flex justify-center">
                 <span className="rounded-md bg-[#0B111E]/90 px-3 py-1 text-xs text-slate-400 border border-slate-800">
-                  الشبكة فارغة حالياً (0 أوزان · {snapshot.layersCount} طبقات ×
-                  بُعد {snapshot.dim}) — ستنبض فور بدء التدريب
+                  {isRtl
+                    ? `الشبكة فارغة حالياً (0 أوزان · ${snapshot.layersCount} طبقات × بُعد ${snapshot.dim}) — ستنبض فور بدء التدريب`
+                    : `Network empty (0 weights · ${snapshot.layersCount} layers × dim ${snapshot.dim}) — will pulse on train`}
                 </span>
               </div>
             )}
@@ -879,7 +900,9 @@ export function NeuralNetworkCanvas({
 
           {telemetry.activeTokens.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-              <span className="text-slate-500">الرموز النشطة في الطبقة:</span>
+              <span className="text-slate-500">
+                {isRtl ? 'الرموز النشطة في الطبقة:' : 'Active Layer Tokens:'}
+              </span>
               <span className="font-mono text-slate-200">
                 {telemetry.activeTokens.join(' ← ')}
               </span>
@@ -889,15 +912,14 @@ export function NeuralNetworkCanvas({
           {telemetry.autoUpdatedSlots.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-400">
               <span className="text-slate-500">
-                تحديث تلقائي للخانات (دون تكرار الكلمة):
+                {isRtl ? 'تحديث تلقائي للخانات (دون تكرار الكلمة):' : 'Auto slot updates (without repetition):'}
               </span>
               {telemetry.autoUpdatedSlots.slice(-2).map((item, idx) => (
                 <span
                   key={`${item.wordId}-${idx}`}
                   className="font-mono text-emerald-300 tabular-nums"
                 >
-                  «{item.word}» ← خانات [{item.selectedSlots.join(', ')}] ·
-                  محفوظة: {item.preservedSlotsCount}
+                  «{item.word}» ← [{item.selectedSlots.join(', ')}] · {isRtl ? 'محفوظة:' : 'preserved:'} {item.preservedSlotsCount}
                 </span>
               ))}
             </div>
@@ -905,11 +927,11 @@ export function NeuralNetworkCanvas({
         </div>
 
         {/* Live Causal Attention & Head Softmax Inspector */}
-        <div className="lg:col-span-4 border-t border-slate-800 lg:border-t-0 lg:border-r lg:border-slate-800 p-4 flex flex-col justify-between gap-4 bg-[#0E1626]/60 rounded-b-xl lg:rounded-b-none lg:rounded-bl-xl">
+        <div className={`lg:col-span-4 border-t border-slate-800 lg:border-t-0 ${isRtl ? 'lg:border-r' : 'lg:border-l'} lg:border-slate-800 p-4 flex flex-col justify-between gap-4 bg-[#0E1626]/60 rounded-b-xl lg:rounded-b-none ${isRtl ? 'lg:rounded-bl-xl' : 'lg:rounded-br-xl'}`}>
           <div>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-xs font-semibold text-slate-200">
-                انتباه الطبقة الأخيرة (Causal Attention)
+                {isRtl ? 'انتباه الطبقة الأخيرة (Causal Attention)' : 'Last Layer Causal Attention'}
               </h3>
               <span className="font-mono text-[11px] text-slate-500 tabular-nums">
                 {telemetry.attentionTokens.length}×
@@ -919,14 +941,14 @@ export function NeuralNetworkCanvas({
 
             {telemetry.attentionMatrix.length === 0 ? (
               <div className="rounded-lg border border-slate-800/80 bg-[#070B14] py-6 text-center text-xs text-slate-500">
-                لا توجد مصفوفة انتباه نشطة بعد
+                {isRtl ? 'لا توجد مصفوفة انتباه نشطة بعد' : 'No active attention matrix yet'}
               </div>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-slate-800/80 bg-[#070B14] p-2.5">
                 <div className="space-y-1">
                   {telemetry.attentionMatrix.map((row, rIdx) => (
                     <div key={rIdx} className="flex items-center gap-1.5">
-                      <span className="w-14 truncate text-[10px] text-slate-400 text-left">
+                      <span className={`w-14 truncate text-[10px] text-slate-400 ${isRtl ? 'text-left' : 'text-right'}`}>
                         {telemetry.attentionTokens[rIdx]}
                       </span>
                       <div className="flex flex-1 gap-1">
@@ -938,7 +960,7 @@ export function NeuralNetworkCanvas({
                               key={cIdx}
                               title={
                                 isMasked
-                                  ? 'محجوب (سببي)'
+                                  ? (isRtl ? 'محجوب (سببي)' : 'Masked (causal)')
                                   : `${telemetry.attentionTokens[rIdx]} -> ${telemetry.attentionTokens[cIdx]}: ${val.toFixed(2)}`
                               }
                               className="flex h-5 flex-1 items-center justify-center rounded-sm font-mono text-[9px] tabular-nums"
@@ -968,11 +990,11 @@ export function NeuralNetworkCanvas({
 
           <div>
             <div className="mb-2 text-xs font-semibold text-slate-200">
-              أعلى توقعات طبقة الإخراج (Head Softmax)
+              {isRtl ? 'أعلى توقعات طبقة الإخراج (Head Softmax)' : 'Top Output Predictions (Head Softmax)'}
             </div>
             {telemetry.topPredictions.length === 0 ? (
               <div className="rounded-lg border border-slate-800/80 bg-[#070B14] py-4 text-center text-xs text-slate-500">
-                تظهر التوقعات بعد التدريب
+                {isRtl ? 'تظهر التوقعات بعد التدريب' : 'Predictions appear after training'}
               </div>
             ) : (
               <div className="space-y-1.5">
@@ -989,7 +1011,7 @@ export function NeuralNetworkCanvas({
                         }}
                       />
                     </div>
-                    <span className="w-11 text-left font-mono text-[11px] text-slate-400 tabular-nums">
+                    <span className={`w-11 font-mono text-[11px] text-slate-400 tabular-nums ${isRtl ? 'text-left' : 'text-right'}`}>
                       {(pred.prob * 100).toFixed(1)}%
                     </span>
                   </div>

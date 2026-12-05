@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BookOpen, Flame, Layers, Plus, Replace, Search, Sparkles, Square, X } from 'lucide-react';
+import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import {
   ALL_TRAINING_SAMPLES,
   SAMPLE_CATEGORIES,
@@ -27,6 +28,7 @@ interface TrainingStudioProps {
     count: number;
     categoryLabel: string;
   }) => void;
+  lang: AppLanguage;
 }
 
 export function TrainingStudio({
@@ -44,7 +46,11 @@ export function TrainingStudio({
   onStartTraining,
   onStopTraining,
   onSamplesInserted,
+  lang,
 }: TrainingStudioProps) {
+  const t = DICTIONARIES[lang] || DICTIONARIES.ar;
+  const isRtl = lang === 'ar';
+
   const [selectedCategory, setSelectedCategory] =
     useState<SampleCategoryId>('all');
   const [startIndex, setStartIndex] = useState<number>(1);
@@ -101,7 +107,7 @@ export function TrainingStudio({
     onSamplesInserted?.({
       mode,
       count: slice.length,
-      categoryLabel: `${activeCategory.label}${sampleSearchQuery ? ` (بحث: "${sampleSearchQuery}")` : ''}`,
+      categoryLabel: `${activeCategory.label}${sampleSearchQuery ? ` (${sampleSearchQuery})` : ''}`,
     });
   };
 
@@ -126,16 +132,17 @@ export function TrainingStudio({
   return (
     <section
       id="training-studio"
-      aria-label="استوديو التدريب وتعديل الأوزان"
+      aria-label={t.trainTitle}
       className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#111A2C]"
+      dir={isRtl ? 'rtl' : 'ltr'}
     >
       <div className="flex items-center justify-between gap-4 border-b border-slate-800 px-5 py-4">
         <div>
           <h2 className="font-display text-base font-bold text-slate-100">
-            استوديو التدريب (وزن فقط)
+            {t.trainTitle}
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            كل سطر يمثل وحدة كاملة — التدريب ينشئ ويحدّث خانات وزن كل كلمة (وزن فقط)
+            {t.trainSubtitle}
           </p>
         </div>
         <div className="flex items-center gap-3 shrink-0">
@@ -146,11 +153,11 @@ export function TrainingStudio({
               className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200 cursor-pointer whitespace-nowrap"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>تفريغ</span>
+              <span>{t.trainClear}</span>
             </button>
           )}
           <span className="font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
-            {lineCount.toLocaleString('en-US')} سطر جاهز
+            {t.trainReadyLines(lineCount)}
           </span>
         </div>
       </div>
@@ -161,19 +168,17 @@ export function TrainingStudio({
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
             <BookOpen className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
             <span>
-              مكتبة عينات التدريب ({ALL_TRAINING_SAMPLES.length.toLocaleString('en-US')} نص متنوع)
+              {t.trainLibraryTitle(ALL_TRAINING_SAMPLES.length)}
             </span>
           </div>
           <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-            المحدد: من {safeStart} إلى {endIndex} (أصل {maxAvailable})
+            {safeStart} - {endIndex} / {maxAvailable}
           </span>
         </div>
-        <p className="text-[11px] text-slate-400">
-          {activeCategory.description}
-        </p>
 
+        {/* Real-time Sample Search Bar */}
         <div className="relative">
-          <span className="absolute inset-y-0 right-0 flex items-center pr-3 pointer-events-none text-slate-500">
+          <span className={`absolute inset-y-0 ${isRtl ? 'right-0 pr-3' : 'left-0 pl-3'} flex items-center pointer-events-none text-slate-500`}>
             <Search className="h-3.5 w-3.5" aria-hidden="true" />
           </span>
           <input
@@ -183,9 +188,9 @@ export function TrainingStudio({
               setSampleSearchQuery(e.target.value);
               setStartIndex(1);
             }}
-            placeholder="ابحث في عينات التدريب حسب الكلمة أو العبارة..."
+            placeholder={t.trainSearchPlaceholder}
             disabled={progress.active}
-            className="w-full rounded-lg border border-slate-700 bg-[#070B14] pr-9 pl-8 py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500/60 focus:outline-none"
+            className={`w-full rounded-lg border border-slate-700 bg-[#070B14] ${isRtl ? 'pr-9 pl-8' : 'pl-9 pr-8'} py-2 text-xs text-slate-100 placeholder-slate-500 focus:border-sky-500/60 focus:outline-none`}
           />
           {sampleSearchQuery && (
             <button
@@ -194,7 +199,7 @@ export function TrainingStudio({
                 setSampleSearchQuery('');
                 setStartIndex(1);
               }}
-              className="absolute inset-y-0 left-0 flex items-center pl-2.5 text-slate-400 hover:text-slate-200 cursor-pointer"
+              className={`absolute inset-y-0 ${isRtl ? 'left-0 pl-2.5' : 'right-0 pr-2.5'} flex items-center text-slate-400 hover:text-slate-200 cursor-pointer`}
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -209,14 +214,14 @@ export function TrainingStudio({
               handleQuickLoadAll(
                 ALL_TRAINING_SAMPLES,
                 'all',
-                'جميع العينات الكاملة',
+                'All Samples',
               )
             }
             className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-40 transition-colors cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
-              إدراج جميع العينات ({ALL_TRAINING_SAMPLES.length.toLocaleString('en-US')})
+              {t.trainInsertAll(ALL_TRAINING_SAMPLES.length)}
             </span>
           </button>
 
@@ -227,14 +232,14 @@ export function TrainingStudio({
               handleQuickLoadAll(
                 SOFTWARE_PROJECT_PACK_SAMPLES,
                 'software_project_pack',
-                'حزمة تصميم المشاريع البرمجية المتكاملة',
+                'Software Project Pack',
               )
             }
             className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 hover:bg-sky-500/20 disabled:opacity-40 transition-colors cursor-pointer"
           >
             <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>
-              حزمة تصميم المشاريع ({SOFTWARE_PROJECT_PACK_SAMPLES.length.toLocaleString('en-US')})
+              {t.trainInsertPack(SOFTWARE_PROJECT_PACK_SAMPLES.length)}
             </span>
           </button>
         </div>
@@ -245,7 +250,7 @@ export function TrainingStudio({
               htmlFor="sample-category"
               className="mb-1 block text-[11px] text-slate-400"
             >
-              المجال
+              {t.trainField}
             </label>
             <select
               id="sample-category"
@@ -254,7 +259,7 @@ export function TrainingStudio({
                 handleCategoryChange(e.target.value as SampleCategoryId)
               }
               disabled={progress.active}
-              className="w-full rounded-lg border border-slate-700 bg-[#070B14] px-3 py-2 text-xs text-slate-100 focus:border-sky-500/60 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-[#070B14] px-3 py-2 text-xs text-slate-100 focus:border-sky-500/60 focus:outline-none cursor-pointer"
             >
               {SAMPLE_CATEGORIES.map((cat) => (
                 <option key={cat.id} value={cat.id}>
@@ -269,7 +274,7 @@ export function TrainingStudio({
               htmlFor="sample-start"
               className="mb-1 block text-[11px] text-slate-400"
             >
-              من سطر
+              {t.trainFromLine}
             </label>
             <input
               id="sample-start"
@@ -288,7 +293,7 @@ export function TrainingStudio({
               htmlFor="sample-count"
               className="mb-1 block text-[11px] text-slate-400"
             >
-              العدد
+              {t.trainCount}
             </label>
             <input
               id="sample-count"
@@ -333,7 +338,7 @@ export function TrainingStudio({
                   : 'border-slate-700 bg-[#070B14] text-slate-300 hover:border-slate-600'
               }`}
             >
-              الكل ({maxAvailable})
+              {t.trainAll(maxAvailable)}
             </button>
           </div>
 
@@ -345,7 +350,7 @@ export function TrainingStudio({
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:border-sky-500/40 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
             >
               <Replace className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-              <span>إدراج كبديل</span>
+              <span>{t.trainInsertReplace}</span>
             </button>
             <button
               type="button"
@@ -354,7 +359,7 @@ export function TrainingStudio({
               className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/15 border border-sky-500/35 px-3 py-1.5 text-xs font-semibold text-sky-300 hover:bg-sky-500/25 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>إضافة للحالي</span>
+              <span>{t.trainInsertAppend}</span>
             </button>
           </div>
         </div>
@@ -366,13 +371,13 @@ export function TrainingStudio({
             htmlFor="train-corpus"
             className="mb-1.5 block text-xs font-medium text-slate-300"
           >
-            نص التدريب (النموذج فارغ تماماً — أنت من يعلمه أو يدرج من المكتبة)
+            {t.trainCorpusLabel}
           </label>
           <textarea
             id="train-corpus"
             value={trainText}
             onChange={(e) => onTrainTextChange(e.target.value)}
-            placeholder="الصق هنا نص التدريب الخاص بك أو أدرج دفعة من المكتبة أعلاه... مثال:&#10;كيف حالك؟ بخير والحمد لله كيفك انت&#10;وش تسوي؟ اشرح لك خطوة خطوة"
+            placeholder={t.trainCorpusPlaceholder}
             rows={7}
             className="w-full rounded-lg border border-slate-700 bg-[#070B14] px-3.5 py-2.5 text-sm leading-relaxed text-slate-100 placeholder-slate-500 focus:border-emerald-500/60 focus:outline-none"
           />
@@ -384,7 +389,7 @@ export function TrainingStudio({
               htmlFor="slots-input"
               className="mb-1 block text-xs font-medium text-slate-300"
             >
-              عدد خانات الوزن لكل كلمة
+              {t.trainSlotsLabel}
             </label>
             <input
               id="slots-input"
@@ -414,7 +419,7 @@ export function TrainingStudio({
               ))}
             </div>
             <p className="mt-1 text-[11px] text-slate-500">
-              كل كلمة تمتلك هذا العدد من خانات الوزن — زيادته تطوّر عمق الربط والرد تلقائياً
+              {t.trainSlotsDesc}
             </p>
           </div>
 
@@ -423,7 +428,7 @@ export function TrainingStudio({
               htmlFor="rounds-input"
               className="mb-1 block text-xs font-medium text-slate-300"
             >
-              عدد الجولات (Rounds)
+              {t.trainRoundsLabel}
             </label>
             <input
               id="rounds-input"
@@ -436,7 +441,7 @@ export function TrainingStudio({
               className="w-full rounded-lg border border-slate-700 bg-[#070B14] px-3 py-2 font-mono text-sm text-slate-100 tabular-nums focus:border-emerald-500/60 focus:outline-none"
             />
             <p className="mt-1 text-[11px] text-slate-500">
-              1 = مرة واحدة · 3 = تثبيت الاختصار بدون تصفير
+              {t.trainRoundsDesc}
             </p>
           </div>
         </div>
@@ -445,12 +450,12 @@ export function TrainingStudio({
         <div className="rounded-lg border border-slate-800 bg-[#0E1626] p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-200">
-              سياسة تكرار الكلمة في القاموس وتحسين الرد
+              {t.trainRepetitionTitle}
             </span>
             <span className="font-mono text-[11px] text-slate-400 tabular-nums">
               {wordRepetitionMode === 'unique'
-                ? 'الحالي: كلمة واحدة فقط (1/كلمة)'
-                : `الحالي: السماح بالتكرار (حتى ${Math.max(2, Math.min(50, maxRepeatsPerWord || 2))} نسخة/كلمة)`}
+                ? t.trainRepetitionCurrentUnique
+                : t.trainRepetitionCurrentRepeat(maxRepeatsPerWord)}
             </span>
           </div>
 
@@ -459,17 +464,17 @@ export function TrainingStudio({
               type="button"
               disabled={progress.active}
               onClick={() => onWordRepetitionModeChange('unique')}
-              className={`rounded-lg border px-3 py-2 text-right transition-colors cursor-pointer disabled:opacity-40 ${
+              className={`rounded-lg border px-3 py-2 ${isRtl ? 'text-right' : 'text-left'} transition-colors cursor-pointer disabled:opacity-40 ${
                 wordRepetitionMode === 'unique'
                   ? 'border-emerald-500/55 bg-emerald-500/15 text-emerald-200'
                   : 'border-slate-700 bg-[#070B14] text-slate-300 hover:border-slate-600'
               }`}
             >
               <div className="text-xs font-semibold">
-                كلمة واحدة (تحديث الوزن فقط)
+                {t.trainSingleWordTitle}
               </div>
               <div className="mt-0.5 text-[11px] text-slate-400">
-                تُحفظ الكلمة مرة واحدة وتُضبط خانات السياق مع منع التكرار في الرد
+                {t.trainSingleWordDesc}
               </div>
             </button>
 
@@ -477,17 +482,17 @@ export function TrainingStudio({
               type="button"
               disabled={progress.active}
               onClick={() => onWordRepetitionModeChange('allow_repeat')}
-              className={`rounded-lg border px-3 py-2 text-right transition-colors cursor-pointer disabled:opacity-40 ${
+              className={`rounded-lg border px-3 py-2 ${isRtl ? 'text-right' : 'text-left'} transition-colors cursor-pointer disabled:opacity-40 ${
                 wordRepetitionMode === 'allow_repeat'
                   ? 'border-sky-500/55 bg-sky-500/15 text-sky-200'
                   : 'border-slate-700 bg-[#070B14] text-slate-300 hover:border-slate-600'
               }`}
             >
               <div className="text-xs font-semibold">
-                السماح بالتكرار لكل كلمة (تعدد المعاني)
+                {t.trainAllowRepeatTitle}
               </div>
               <div className="mt-0.5 text-[11px] text-slate-400">
-                ينشئ نسخاً سياقية للكلمة عند اختلاف المعنى ويرجّح المعنى المطابق في الرد
+                {t.trainAllowRepeatDesc}
               </div>
             </button>
           </div>
@@ -499,7 +504,7 @@ export function TrainingStudio({
                   htmlFor="max-repeats-input"
                   className="mb-1 block text-[11px] font-medium text-slate-300"
                 >
-                  حجم التكرار المسموح لكل كلمة (2 – 50)
+                  {t.trainRepeatSizeLabel}
                 </label>
                 <input
                   id="max-repeats-input"
@@ -515,7 +520,7 @@ export function TrainingStudio({
               </div>
               <div className="sm:col-span-7">
                 <div className="mb-1 text-[11px] text-slate-400">
-                  قيم سريعة لحجم التكرار لكل كلمة
+                  {t.trainQuickRepeatValues}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {[2, 3, 5, 10, 20].map((preset) => (
@@ -538,7 +543,7 @@ export function TrainingStudio({
             </div>
           ) : (
             <p className="text-[11px] text-slate-500 border-t border-slate-800/80 pt-2">
-              الوضع الصارم: الكلمة تبقى واحدة دائماً في القاموس، وعند الرد يرفع المحرك وزن الخانات السياقية ويشدد منع تكرار الكلمات.
+              {t.trainStrictUniqueNote}
             </p>
           )}
         </div>
@@ -553,8 +558,8 @@ export function TrainingStudio({
             <Flame className="h-4 w-4" aria-hidden="true" />
             <span>
               {progress.active
-                ? 'جارٍ التدريب...'
-                : 'بدء التدريب حسب الخانات والجولات'}
+                ? t.trainTrainingActiveBtn
+                : t.trainStartBtn}
             </span>
           </button>
 
@@ -567,7 +572,7 @@ export function TrainingStudio({
                 onClick={() => onStartTraining(preset)}
                 className="rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 hover:border-sky-500/40 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
               >
-                {preset === 1 ? 'جولة 1' : `جولات ${preset}`}
+                {preset === 1 ? t.trainSingleRoundPreset : t.trainMultiRoundPreset(preset)}
               </button>
             ))}
           </div>
@@ -577,8 +582,7 @@ export function TrainingStudio({
           <div className="rounded-lg border border-emerald-500/30 bg-[#070B14] p-3.5 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-emerald-400">
-                جولة {progress.currentRound} من {progress.totalRounds} ·{' '}
-                {progress.slots.toLocaleString('en-US')} خانة/كلمة
+                {t.trainRoundOf(progress.currentRound, progress.totalRounds, progress.slots)}
               </span>
               <span className="font-mono text-slate-200 tabular-nums">
                 {progress.percent}%
@@ -594,8 +598,7 @@ export function TrainingStudio({
 
             <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono tabular-nums">
               <span>
-                {progress.done.toLocaleString('en-US')} /{' '}
-                {progress.total.toLocaleString('en-US')} خطوة
+                {t.trainStepsCount(progress.done, progress.total)}
               </span>
               <span>
                 Loss:{' '}
@@ -611,20 +614,20 @@ export function TrainingStudio({
               className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-red-500/15 border border-red-500/30 px-3 py-2 text-xs font-semibold text-red-300 hover:bg-red-500/25 transition-colors cursor-pointer"
             >
               <Square className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>إيقاف التدريب</span>
+              <span>{t.trainStopBtn}</span>
             </button>
           </div>
         )}
 
         <div className="mt-auto border-t border-slate-800 pt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 font-mono tabular-nums">
-          <span>خانات وزن كل كلمة: {slots.toLocaleString('en-US')}</span>
+          <span>{t.trainSlotsFooter(slots)}</span>
           <a
             href="#neural-network"
             className="font-sans text-sky-400 hover:text-sky-300 underline-offset-4 hover:underline"
           >
-            تعديل أبعاد الشبكة
+            {t.trainEditDimensions}
           </a>
-          <span>الجولات الحالية: {rounds}</span>
+          <span>{t.trainRoundsFooter(rounds)}</span>
         </div>
       </div>
     </section>

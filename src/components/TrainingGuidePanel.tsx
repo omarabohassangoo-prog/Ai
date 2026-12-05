@@ -1,54 +1,68 @@
+import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import type { ModelSnapshot } from '../types/model';
 
 interface TrainingGuidePanelProps {
   snapshot: ModelSnapshot;
+  lang: AppLanguage;
 }
 
-export function TrainingGuidePanel({ snapshot }: TrainingGuidePanelProps) {
+export function TrainingGuidePanel({ snapshot, lang }: TrainingGuidePanelProps) {
+  const t = DICTIONARIES[lang] || DICTIONARIES.ar;
+  const isRtl = lang === 'ar';
+
   const steps = [
     {
       num: '01',
-      title: 'تفكيك كل سطر إلى وحدة تعلم',
-      desc: 'يتجاهل المحرك السطور القصيرة (أقل من 3 أحرف). عند وجود علامة «؟» أو «?» ينفصل السطر إلى سؤال وجواب، وإلا يُسجل النص كاملاً كوحدة مباشرة.',
+      title: t.trainingGuideStep1Title,
+      desc: t.trainingGuideStep1Desc,
     },
     {
       num: '02',
-      title: 'تحديث الانتقالات ووزن المثال',
-      desc: 'تُسجل الروابط المتجاورة بين كل كلمتين متتاليتين. وإذا تكرر نفس السؤال والجواب، لا تُنشأ نسخة جديدة بل يرتفع وزن المثال بمقدار +1 فقط.',
+      title: t.trainingGuideStep2Title,
+      desc: t.trainingGuideStep2Desc,
     },
     {
       num: '03',
       title:
         snapshot.wordRepetitionMode === 'unique'
-          ? 'تحديث تلقائي للخانات بدون تكرار الكلمة'
-          : `فصل معاني الكلمة حتى ${snapshot.maxRepeatsPerWord} نسخ سياقية`,
+          ? t.trainingGuideStep3TitleUnique
+          : t.trainingGuideStep3TitleRepeat(snapshot.maxRepeatsPerWord),
       desc:
         snapshot.wordRepetitionMode === 'unique'
-          ? `لا تتكرر الكلمة في القاموس أبداً؛ بل عند ظهورها مجدداً يحدد المحرك تلقائياً خانات محددة من رصيدها (${snapshot.perWordSlots.toLocaleString('en-US')} خانة) حسب السياق، ويحدثها بشكل تراكمي مع الحفاظ على الأوزان السابقة.`
-          : `عند اختلاف السياق المحيط بالكلمة ينشئ المحرك نسخة سياقية مستقلة لها (حتى ${snapshot.maxRepeatsPerWord} نسخ لكل كلمة، ولكل منها ${snapshot.perWordSlots.toLocaleString('en-US')} خانة وزن) أو يعيد استخدام النسخة المطابقة، فتتحسن دقة تمييز المعاني المتشابهة في الرد.`,
+          ? t.trainingGuideStep3DescUnique(snapshot.perWordSlots)
+          : t.trainingGuideStep3DescRepeat(snapshot.maxRepeatsPerWord, snapshot.perWordSlots),
     },
     {
       num: '04',
-      title: `بناء ${snapshot.layersCount} طبقات بـ ${snapshot.numHeads} رؤوس مع التطبيع والجذور`,
-      desc: `تبدأ الأوزان فارغة (0 وزن)، وعند التدريب تُبنى ${snapshot.layersCount} طبقات انتباه بـ ${snapshot.numHeads} رؤوس (بُعد ${snapshot.dim}×${snapshot.hiddenDim}) مع RMSNorm وتفعيل SiLU وجدول ${snapshot.subwordBuckets} جذر صرفي وسياق ${snapshot.contextLength} كلمة.`,
+      title: t.trainingGuideStep4Title(snapshot.layersCount, snapshot.numHeads),
+      desc: t.trainingGuideStep4Desc(
+        snapshot.layersCount,
+        snapshot.numHeads,
+        snapshot.dim,
+        snapshot.hiddenDim,
+        snapshot.subwordBuckets,
+        snapshot.contextLength
+      ),
     },
     {
       num: '05',
-      title: 'الانتشار الخلفي الكامل وAdamW في Web Worker',
-      desc: `ينفذ المحرك انتشاراً خلفياً كاملاً عبر الطبقات الـ ${snapshot.layersCount} نحو التضمين والموضع والجذور باستخدام محسّن AdamW وتمرير الخلفيات في Web Worker دون تجميد الواجهة.`,
+      title: t.trainingGuideStep5Title(snapshot.layersCount),
+      desc: t.trainingGuideStep5Desc(snapshot.layersCount),
     },
   ];
+
   return (
     <aside
-      aria-label="شرح طريقة التدريب وتعديل الأوزان"
+      aria-label={t.trainingGuideTitle}
       className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#111A2C]"
+      dir={isRtl ? 'rtl' : 'ltr'}
     >
       <div className="border-b border-slate-800 px-5 py-4">
         <h2 className="font-display text-base font-bold text-slate-100">
-          شرح طريقة التدريب وتعديل الأوزان
+          {t.trainingGuideTitle}
         </h2>
         <p className="mt-0.5 text-xs text-slate-400">
-          خطوات معالجة النصوص وتحديث المصفوفات العصبية داخل المحرك
+          {t.trainingGuideSubtitle}
         </p>
       </div>
 
@@ -63,7 +77,7 @@ export function TrainingGuidePanel({ snapshot }: TrainingGuidePanelProps) {
                 {step.title}
               </h3>
             </div>
-            <p className="mt-1 pr-6 text-xs leading-relaxed text-slate-400">
+            <p className={`mt-1 text-xs leading-relaxed text-slate-400 ${isRtl ? 'pr-6' : 'pl-6'}`}>
               {step.desc}
             </p>
           </li>
@@ -73,19 +87,19 @@ export function TrainingGuidePanel({ snapshot }: TrainingGuidePanelProps) {
       <div className="mt-auto border-t border-slate-800 bg-[#0E1626] px-5 py-3.5 rounded-b-xl space-y-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-300 tabular-nums">
           <span>
-            خانات الكلمة: {snapshot.perWordSlots.toLocaleString('en-US')}
+            {t.trainSlotsFooter(snapshot.perWordSlots)}
           </span>
           <span aria-hidden="true" className="text-slate-600">·</span>
           <span>
-            الأبعاد: {snapshot.dim} × {snapshot.hiddenDim} ({snapshot.numHeads} رؤوس)
+            Dim: {snapshot.dim} × {snapshot.hiddenDim} ({snapshot.numHeads} heads)
           </span>
           <span aria-hidden="true" className="text-slate-600">·</span>
-          <span>السياق: {snapshot.contextLength} كلمة</span>
+          <span>Context: {snapshot.contextLength}</span>
           <span aria-hidden="true" className="text-slate-600">·</span>
           <span>AdamW: 0.008</span>
         </div>
         <p className="text-[11px] leading-relaxed text-slate-400">
-          للتجربة: درّب سطوراً بصيغة «سؤال؟ جواب» لجولة 1، ثم كرّر 3 أو 30 جولة لمراقبة هبوط Loss وارتفاع أوزان الأمثلة.
+          {t.trainingGuideFooterTip}
         </p>
       </div>
     </aside>

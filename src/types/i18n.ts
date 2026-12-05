@@ -1,7 +1,15 @@
 export type AppLanguage = 'ar' | 'en' | 'es' | 'fr' | 'zh' | 'de' | 'ja';
 
 export interface LanguageDictionary {
+  // App General & Intro
   appName: string;
+  appTitleBanner: string;
+  appSubtitle: (layers: number, heads: number, dim: number, hiddenDim: number) => string;
+  appLawUnique: (slots: number) => string;
+  appLawRepeat: (repeats: number, slots: number) => string;
+  appBackpropDesc: (layers: number, buckets: number) => string;
+
+  // Enterprise B2B Section
   enterpriseBanner: string;
   enterpriseTitle: string;
   enterpriseDesc: string;
@@ -20,6 +28,11 @@ export interface LanguageDictionary {
   contactFounder: string;
   contactConsulting: string;
   contactButton: string;
+  b2bPartnership: string;
+  b2bExpertiseAdamW: string;
+  b2bExpertisePrivacy: string;
+
+  // Navigation
   navEnterprise: string;
   navMetrics: string;
   navCanvas: string;
@@ -27,6 +40,8 @@ export interface LanguageDictionary {
   navTraining: string;
   exportModel: string;
   exporting: string;
+
+  // Auto Profiles
   profilesTitle: string;
   profilesDesc: string;
   activeProfile: string;
@@ -67,6 +82,172 @@ export interface LanguageDictionary {
   certViewButton: string;
   certPrint: string;
   certClose: string;
+
+  // Metrics Overview
+  metricVocab: string;
+  metricWeights: string;
+  metricLoss: string;
+  metricMemory: string;
+  metricEmpty: string;
+  metricSteps: string;
+  metricMessages: string;
+  metricCurveTitle: string;
+  metricCurveEmpty: string;
+  metricUniqueSub: (examples: number, transitions: number) => string;
+  metricRepeatSub: (base: number, variants: number, examples: number) => string;
+
+  // Chat Panel
+  chatTitle: string;
+  chatSubtitle: string;
+  chatModeAdaptive: string;
+  chatModeGreedy: string;
+  chatModeSample: string;
+  chatPersonaLabel: string;
+  chatPersonaPlaceholder: string;
+  chatEmptyNotice: string;
+  chatThinkingLabel: string;
+  chatInputPlaceholder: string;
+  chatSend: string;
+  chatThinking: string;
+  chatClear: string;
+  chatConfidence: string;
+  chatStrategy: string;
+  chatStrategyNeural: string;
+  chatStrategyEvolved: string;
+  chatStrategySelfAware: string;
+  chatStrategyMatch: string;
+
+  // Reply Guide Panel
+  replyGuideTitle: string;
+  replyGuideSubtitle: string;
+  replyGuideStep1Title: string;
+  replyGuideStep1Desc: (contextLength: number, buckets: number) => string;
+  replyGuideStep2Title: (layers: number) => string;
+  replyGuideStep2Desc: (layers: number, heads: number) => string;
+  replyGuideStep3Title: string;
+  replyGuideStep3Desc: (layers: number, dim: number, slots: number, tier: string, percent: number) => string;
+  replyGuideStep4Title: string;
+  replyGuideStep4Desc: string;
+  replyGuideStep5TitleUnique: string;
+  replyGuideStep5DescUnique: string;
+  replyGuideStep5TitleRepeat: (repeats: number) => string;
+  replyGuideStep5DescRepeat: (repeats: number) => string;
+  replyGuideFooterTip: string;
+
+  // Training Studio
+  trainTitle: string;
+  trainSubtitle: string;
+  trainClear: string;
+  trainReadyLines: (count: number) => string;
+  trainLibraryTitle: (count: number) => string;
+  trainSearchPlaceholder: string;
+  trainInsertAll: (count: number) => string;
+  trainInsertPack: (count: number) => string;
+  trainField: string;
+  trainFromLine: string;
+  trainCount: string;
+  trainAll: (total: number) => string;
+  trainInsertReplace: string;
+  trainInsertAppend: string;
+  trainCorpusLabel: string;
+  trainCorpusPlaceholder: string;
+  trainSlotsLabel: string;
+  trainSlotsDesc: string;
+  trainRoundsLabel: string;
+  trainRoundsDesc: string;
+  trainRepetitionTitle: string;
+  trainRepetitionCurrentUnique: string;
+  trainRepetitionCurrentRepeat: (maxRepeats: number) => string;
+  trainSingleWordTitle: string;
+  trainSingleWordDesc: string;
+  trainAllowRepeatTitle: string;
+  trainAllowRepeatDesc: string;
+  trainRepeatSizeLabel: string;
+  trainQuickRepeatValues: string;
+  trainStrictUniqueNote: string;
+  trainStartBtn: string;
+  trainTrainingActiveBtn: string;
+  trainStopBtn: string;
+  trainRoundOf: (current: number, total: number, slots: number) => string;
+  trainStepsCount: (done: number, total: number) => string;
+  trainSingleRoundPreset: string;
+  trainMultiRoundPreset: (r: number) => string;
+  trainSlotsFooter: (slots: number) => string;
+  trainRoundsFooter: (rounds: number) => string;
+  trainEditDimensions: string;
+
+  // Training Guide Panel
+  trainingGuideTitle: string;
+  trainingGuideSubtitle: string;
+  trainingGuideStep1Title: string;
+  trainingGuideStep1Desc: string;
+  trainingGuideStep2Title: string;
+  trainingGuideStep2Desc: string;
+  trainingGuideStep3TitleUnique: string;
+  trainingGuideStep3DescUnique: (slots: number) => string;
+  trainingGuideStep3TitleRepeat: (repeats: number) => string;
+  trainingGuideStep3DescRepeat: (repeats: number, slots: number) => string;
+  trainingGuideStep4Title: (layers: number, heads: number) => string;
+  trainingGuideStep4Desc: (layers: number, heads: number, dim: number, hiddenDim: number, buckets: number, context: number) => string;
+  trainingGuideStep5Title: (layers: number) => string;
+  trainingGuideStep5Desc: (layers: number) => string;
+  trainingGuideFooterTip: string;
+
+  // Self Evolution Panel
+  selfEvoTitle: string;
+  selfEvoSubtitle: string;
+  selfEvoStatusActive: string;
+  selfEvoStatusPaused: string;
+  selfEvoToggleActive: string;
+  selfEvoToggleInactive: string;
+  selfEvoRunCycle: string;
+  selfEvoAskSelf: string;
+  selfEvoGapsTitle: string;
+  selfEvoStageGap: string;
+  selfEvoNoGaps: string;
+  selfEvoMetricsLearned: string;
+  selfEvoMetricsWeak: string;
+  selfEvoMetricsEvolved: string;
+
+  // Architecture Inspector
+  inspectorTitle: string;
+  inspectorTabArch: string;
+  inspectorTabExamples: (count: number) => string;
+  inspectorVocab: string;
+  inspectorRepeatPolicy: string;
+  inspectorSlots: string;
+  inspectorActiveWeights: string;
+  inspectorSharedWeights: string;
+  inspectorTotalWeights: string;
+  inspectorDimensions: string;
+  inspectorTrainSteps: string;
+  inspectorTransitions: string;
+  inspectorExportZip: string;
+  inspectorImport: string;
+  inspectorReset: string;
+  inspectorConfirmReset: string;
+  inspectorYesReset: string;
+  inspectorLogsTitle: string;
+  inspectorClearLogs: string;
+  inspectorLogsEmpty: string;
+  inspectorNoExamples: string;
+  inspectorTableQuestion: string;
+  inspectorTableAnswer: string;
+  inspectorTableWeight: string;
+  inspectorLawUnique: string;
+  inspectorLawRepeat: (maxRepeats: number) => string;
+
+  // Neural Canvas
+  canvasTitle: string;
+  canvasSubtitle: string;
+  canvasPulseBtn: string;
+  canvasExportBlueprint: string;
+  canvasApplyArch: string;
+  canvasLayersLabel: string;
+  canvasHeadsLabel: string;
+  canvasDimLabel: string;
+  canvasContextLabel: string;
+  canvasSubwordLabel: string;
 }
 
 export const LANGUAGES: Record<AppLanguage, { name: string; native: string; dir: 'rtl' | 'ltr' }> = {
@@ -82,6 +263,12 @@ export const LANGUAGES: Record<AppLanguage, { name: string; native: string; dir:
 export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
   ar: {
     appName: 'منصة الذكاء الاصطناعي الفائق',
+    appTitleBanner: 'بنية كاملة بتعديل الوزن فقط',
+    appSubtitle: (l, h, d, hd) => `محرك عصبي محلي · ${l} طبقات × ${h} رؤوس · بُعد ${d}×${hd} · AdamW + Web Worker`,
+    appLawUnique: (s) => `قانون التشغيل الحالي: كلمة واحدة في القاموس لا تتكرر، ولكل كلمة ${s.toLocaleString('en-US')} خانة وزن تُحدَّد تلقائياً مع حفظ الأوزان السابقة.`,
+    appLawRepeat: (r, s) => `قانون التشغيل الحالي: السماح بتكرار حتى ${r} نسخ سياقية لكل كلمة (لكل نسخة ${s.toLocaleString('en-US')} خانة وزن) لفصل المعاني المتعددة وتحسين دقة الرد.`,
+    appBackpropDesc: (l, b) => `يتدرب النموذج بالانتشار الخلفي الكامل عبر ${l} طبقات متعددة الرؤوس (RMSNorm + SiLU + AdamW + ${b} جذر صرفي) ويدمج ذاكرة المحادثة لتوليد الردود عصبياً كلمة بكلمة.`,
+
     enterpriseBanner: 'حلول الذكاء الاصطناعي الفائق للمؤسسات والشركات',
     enterpriseTitle: 'منصة الذكاء الاصطناعي الفائق للشركات والأعمال',
     enterpriseDesc: 'محرك محلي فائق السرعة مبني خصيصاً للشركات والمؤسسات التي تتطلب خصوصية مطلقة، تشغيل فوري بدون خوادم سحابية خارجية، وتدريب عصبي بالوزن فقط.',
@@ -100,6 +287,10 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     contactFounder: 'تواصل مع المؤسس والمهندس:',
     contactConsulting: 'متاح للاستشارات وتطوير نماذج الشركات',
     contactButton: 'راسلنا الآن',
+    b2bPartnership: 'لشراكات الأعمال وتوظيف الذكاء الاصطناعي الفائق في شركتك:',
+    b2bExpertiseAdamW: 'خبرة واسعة في خوارزميات التعلم العميق وAdamW',
+    b2bExpertisePrivacy: 'تصميم بنى ذات خصوصية كاملة للمؤسسات الكبرى',
+
     navEnterprise: 'للشركات',
     navMetrics: 'المقاييس',
     navCanvas: 'الشبكة الحية',
@@ -107,6 +298,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     navTraining: 'التدريب',
     exportModel: 'تصدير النموذج',
     exporting: 'جارٍ التصدير...',
+
     profilesTitle: 'خيارات الضبط التلقائي حسب نوع النموذج',
     profilesDesc: 'اختر نوع النموذج ليتم تلقائياً ضبط الأبعاد، خانات الوزن، الجولات، وسياسة التكرار والتوليد في المتصفح فوراً',
     activeProfile: 'الوضع التلقائي النشط',
@@ -146,9 +338,174 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     certViewButton: 'عرض شهادة اعتمادي والختم الرسمي',
     certPrint: 'طباعة / حفظ شهادة الاعتماد الرسمية',
     certClose: 'إغلاق',
+
+    metricVocab: 'المفردات المتعلمة',
+    metricWeights: 'إجمالي الأوزان وخانات الكلمات',
+    metricLoss: 'معدل الخسارة (Loss)',
+    metricMemory: 'ذاكرة المحادثة',
+    metricEmpty: 'فارغ (يُبنى عند التدريب)',
+    metricSteps: 'خطوة',
+    metricMessages: 'رسالة',
+    metricCurveTitle: 'منحنى تقليل الخسارة أثناء التدريب (آخر 120 خطوة)',
+    metricCurveEmpty: 'النموذج فارغ حالياً — يظهر منحنى الخسارة بمجرد بدء التدريب',
+    metricUniqueSub: (ex, tr) => `${ex.toLocaleString('en-US')} مثال · ${tr.toLocaleString('en-US')} انتقال`,
+    metricRepeatSub: (base, vars, ex) => `${base.toLocaleString('en-US')} أساسية + ${vars.toLocaleString('en-US')} نسخة · ${ex.toLocaleString('en-US')} مثال`,
+
+    chatTitle: 'المحادثة والتفكير العصبي',
+    chatSubtitle: 'يولّد الردود كلمة بكلمة من الأوزان والانتقالات',
+    chatModeAdaptive: 'توليد تكيفي هجين',
+    chatModeGreedy: 'أعلى احتمال (حتمي)',
+    chatModeSample: 'توليد حر استكشافي',
+    chatPersonaLabel: 'شخصية النموذج وهوية الرد (Persona)',
+    chatPersonaPlaceholder: 'اكتب توجيهات شخصية وهوية الرد هنا...',
+    chatEmptyNotice: 'لا توجد رسائل بعد — اسأل النموذج وسيرد عليك من الأوزان التي دربته عليها.',
+    chatThinkingLabel: 'مسار التفكير العصبي الداخلي:',
+    chatInputPlaceholder: 'اكتب رسالتك أو سؤالك هنا... (Enter للإرسال)',
+    chatSend: 'إرسال',
+    chatThinking: 'يفكر...',
+    chatClear: 'تفريغ',
+    chatConfidence: 'الثقة',
+    chatStrategy: 'الاستراتيجية',
+    chatStrategyNeural: 'توليد عصبي حر',
+    chatStrategyEvolved: 'استدلال هجين متطور',
+    chatStrategySelfAware: 'تعرّف ذاتي حي',
+    chatStrategyMatch: 'تطابق بالأوزان',
+
+    replyGuideTitle: 'شرح طريقة الرد والتفكير',
+    replyGuideSubtitle: 'الآلية الفعلية لاستخراج الردود من الأوزان والانتقالات لأغراض التطوير والتجربة',
+    replyGuideStep1Title: 'دمج ذاكرة المحادثة مع الجذور الصرفية',
+    replyGuideStep1Desc: (ctx, bk) => `يدمج المحرك آخر رسائل المحادثة مع سؤالك داخل نافذة ${ctx} كلمة، ويفكك الكلمات غير المرئية إلى جذور صرفية (${bk} جذر) حتى يفهم اللواحق والضمائر.`,
+    replyGuideStep2Title: (l) => `الاستدلال العصبي من انتباه الطبقة ${l}`,
+    replyGuideStep2Desc: (l, h) => `يمرر السياق عبر ${l} طبقات انتباه بـ ${h} رؤوس ويعرض لك في «مسار الاستدلال» أعلى الكلمات التي ركز عليها الانتباه وتوقعات طبقة الإخراج الحقيقية.`,
+    replyGuideStep3Title: 'تطور الرد تلقائياً حسب حجم الشبكة وخانات الوزن',
+    replyGuideStep3Desc: (l, d, s, t, p) => `كلما زادت أبعاد الشبكة (${l}×${d}) وخانات الكلمة (${s.toLocaleString('en-US')} خانة)، اتسعت نافذة الذاكرة ومدى التوليد وترابطت مسارات التفكير تلقائياً: المستوى الحالي «${t}» (${p}%).`,
+    replyGuideStep4Title: 'التعرّف الذاتي والاسترجاع الهجين الموثق',
+    replyGuideStep4Desc: 'عند سؤاله عن ذاته يقدم تقريراً حياً من بنيته، وعند مطابقة مثال مدرب يجمع بين أوزان المثال وتوقعات المحول وربط السلاسل المتعلمة.',
+    replyGuideStep5TitleUnique: 'التطوير التلقائي ومنع التكرار للرد',
+    replyGuideStep5DescUnique: 'يرصد الأسئلة الضعيفة كفجوات تعلم، ويرفع وزن الخانات السياقية مع تشديد منع تكرار الكلمات دون زيادة حجم القاموس مع حفظ الأوزان السابقة.',
+    replyGuideStep5TitleRepeat: (r) => `تحسين الرد عبر النسخ السياقية (${r}×/كلمة)`,
+    replyGuideStep5DescRepeat: (r) => `يختار المحرك نسخة الكلمة المطابقة لسياق السؤال من بين ${r} نسخ متاحة، ويدمج احتمالاتها في طبقة الإخراج ليخرج الرد بصياغة عربية نظيفة ومطابقة للمعنى المقصود.`,
+    replyGuideFooterTip: 'للتجربة: اسأل بصيغة مطابقة للتدريب ثم بدّل كلمة واحدة لمراقبة أثر النقاط (+2 / +1 / +10) ووزن المثال.',
+
+    trainTitle: 'استوديو التدريب (وزن فقط)',
+    trainSubtitle: 'كل سطر يمثل وحدة كاملة — التدريب ينشئ ويحدّث خانات وزن كل كلمة (وزن فقط)',
+    trainClear: 'تفريغ',
+    trainReadyLines: (c) => `${c.toLocaleString('en-US')} سطر جاهز`,
+    trainLibraryTitle: (c) => `مكتبة عينات التدريب ومحرك البحث (${c.toLocaleString('en-US')} نص متنوع)`,
+    trainSearchPlaceholder: 'ابحث في عينات التدريب حسب الكلمة أو العبارة...',
+    trainInsertAll: (c) => `إدراج جميع العينات (${c.toLocaleString('en-US')})`,
+    trainInsertPack: (c) => `حزمة تصميم المشاريع (${c.toLocaleString('en-US')})`,
+    trainField: 'المجال',
+    trainFromLine: 'من سطر',
+    trainCount: 'العدد',
+    trainAll: (tot) => `الكل (${tot})`,
+    trainInsertReplace: 'إدراج كبديل',
+    trainInsertAppend: 'إضافة للحالي',
+    trainCorpusLabel: 'نص التدريب (النموذج فارغ تماماً — أنت من يعلمه أو يدرج من المكتبة)',
+    trainCorpusPlaceholder: 'الصق هنا نص التدريب الخاص بك أو أدرج دفعة من المكتبة أعلاه... مثال:\nكيف حالك؟ بخير والحمد لله كيفك انت\nوش تسوي؟ اشرح لك خطوة خطوة',
+    trainSlotsLabel: 'عدد خانات الوزن لكل كلمة',
+    trainSlotsDesc: 'كل كلمة تمتلك هذا العدد من خانات الوزن — زيادته تطوّر عمق الربط والرد تلقائياً',
+    trainRoundsLabel: 'عدد الجولات (Rounds)',
+    trainRoundsDesc: '1 = مرة واحدة · 3 = تثبيت الاختصار بدون تصفير',
+    trainRepetitionTitle: 'سياسة تكرار الكلمة في القاموس وتحسين الرد',
+    trainRepetitionCurrentUnique: 'الحالي: كلمة واحدة فقط (1/كلمة)',
+    trainRepetitionCurrentRepeat: (maxR) => `الحالي: السماح بالتكرار (حتى ${maxR} نسخة/كلمة)`,
+    trainSingleWordTitle: 'كلمة واحدة (تحديث الوزن فقط)',
+    trainSingleWordDesc: 'تُحفظ الكلمة مرة واحدة وتُضبط خانات السياق مع منع التكرار في الرد',
+    trainAllowRepeatTitle: 'السماح بالتكرار لكل كلمة (تعدد المعاني)',
+    trainAllowRepeatDesc: 'ينشئ نسخاً سياقية للكلمة عند اختلاف المعنى ويرجّح المعنى المطابق في الرد',
+    trainRepeatSizeLabel: 'حجم التكرار المسموح لكل كلمة (2 – 50)',
+    trainQuickRepeatValues: 'قيم سريعة لحجم التكرار لكل كلمة',
+    trainStrictUniqueNote: 'الوضع الصارم: الكلمة تبقى واحدة دائماً في القاموس، وعند الرد يرفع المحرك وزن الخانات السياقية ويشدد منع تكرار الكلمات.',
+    trainStartBtn: 'بدء التدريب حسب الخانات والجولات',
+    trainTrainingActiveBtn: 'جارٍ التدريب...',
+    trainStopBtn: 'إيقاف التدريب',
+    trainRoundOf: (cur, tot, s) => `جولة ${cur} من ${tot} · ${s.toLocaleString('en-US')} خانة/كلمة`,
+    trainStepsCount: (done, tot) => `${done.toLocaleString('en-US')} / ${tot.toLocaleString('en-US')} خطوة`,
+    trainSingleRoundPreset: 'جولة 1',
+    trainMultiRoundPreset: (r) => `جولات ${r}`,
+    trainSlotsFooter: (s) => `خانات وزن كل كلمة: ${s.toLocaleString('en-US')}`,
+    trainRoundsFooter: (r) => `الجولات الحالية: ${r}`,
+    trainEditDimensions: 'تعديل أبعاد الشبكة',
+
+    trainingGuideTitle: 'شرح طريقة التدريب وتعديل الأوزان',
+    trainingGuideSubtitle: 'خطوات معالجة النصوص وتحديث المصفوفات العصبية داخل المحرك',
+    trainingGuideStep1Title: 'تفكيك كل سطر إلى وحدة تعلم',
+    trainingGuideStep1Desc: 'يتجاهل المحرك السطور القصيرة (أقل من 3 أحرف). عند وجود علامة «؟» أو «?» ينفصل السطر إلى سؤال وجواب، وإلا يُسجل النص كاملاً كوحدة مباشرة.',
+    trainingGuideStep2Title: 'تحديث الانتقالات ووزن المثال',
+    trainingGuideStep2Desc: 'تُسجل الروابط المتجاورة بين كل كلمتين متتاليتين. وإذا تكرر نفس السؤال والجواب، لا تُنشأ نسخة جديدة بل يرتفع وزن المثال بمقدار +1 فقط.',
+    trainingGuideStep3TitleUnique: 'تحديث تلقائي للخانات بدون تكرار الكلمة',
+    trainingGuideStep3DescUnique: (s) => `لا تتكرر الكلمة في القاموس أبداً؛ بل عند ظهورها مجدداً يحدد المحرك تلقائياً خانات محددة من رصيدها (${s.toLocaleString('en-US')} خانة) حسب السياق، ويحدثها بشكل تراكمي مع الحفاظ على الأوزان السابقة.`,
+    trainingGuideStep3TitleRepeat: (r) => `فصل معاني الكلمة حتى ${r} نسخ سياقية`,
+    trainingGuideStep3DescRepeat: (r, s) => `عند اختلاف السياق المحيط بالكلمة ينشئ المحرك نسخة سياقية مستقلة لها (حتى ${r} نسخ لكل كلمة، ولكل منها ${s.toLocaleString('en-US')} خانة وزن) أو يعيد استخدام النسخة المطابقة، فتتحسن دقة تمييز المعاني المتشابهة في الرد.`,
+    trainingGuideStep4Title: (l, h) => `بناء ${l} طبقات بـ ${h} رؤوس مع التطبيع والجذور`,
+    trainingGuideStep4Desc: (l, h, d, hd, b, ctx) => `تبدأ الأوزان فارغة (0 وزن)، وعند التدريب تُبنى ${l} طبقات انتباه بـ ${h} رؤوس (بُعد ${d}×${hd}) مع RMSNorm وتفعيل SiLU وجدول ${b} جذر صرفي وسياق ${ctx} كلمة.`,
+    trainingGuideStep5Title: (l) => `الانتشار الخلفي الكامل وAdamW في Web Worker`,
+    trainingGuideStep5Desc: (l) => `ينفذ المحرك انتشاراً خلفياً كاملاً عبر الطبقات الـ ${l} نحو التضمين والموضع والجذور باستخدام محسّن AdamW وتمرير الخلفيات في Web Worker دون تجميد الواجهة.`,
+    trainingGuideFooterTip: 'للتجربة: درّب سطوراً بصيغة «سؤال؟ جواب» لجولة 1، ثم كرّر 3 أو 30 جولة لمراقبة هبوط Loss وارتفاع أوزان الأمثلة.',
+
+    selfEvoTitle: 'التعرّف الذاتي والتطوير التلقائي للمهارات',
+    selfEvoSubtitle: 'محرك تطوّر ذاتي يراقب الفجوات المعرفية ويتعلم تلقائياً من المحادثة وأوزان الشبكة الحية',
+    selfEvoStatusActive: 'التطوير التلقائي نشط',
+    selfEvoStatusPaused: 'التطوير التلقائي متوقف',
+    selfEvoToggleActive: 'إيقاف التطوير التلقائي مؤقتاً',
+    selfEvoToggleInactive: 'تفعيل التطوير التلقائي للمهارات',
+    selfEvoRunCycle: 'تشغيل دورة تطوّر الآن',
+    selfEvoAskSelf: 'اسأل النموذج: من أنت؟',
+    selfEvoGapsTitle: 'فجوات التعلّم المرصودة من الأسئلة غير المجابة',
+    selfEvoStageGap: 'تعليم في الاستوديو',
+    selfEvoNoGaps: 'لا توجد فجوات تعلّم مرصودة حالياً — المحرك يجيب بثقة أو لم يُسأل بعد.',
+    selfEvoMetricsLearned: 'أمثلة مدرّبة موثقة',
+    selfEvoMetricsWeak: 'فجوات تحتاج تدريباً',
+    selfEvoMetricsEvolved: 'دورات تطوّر ذاتية منجزة',
+
+    inspectorTitle: 'حالة البنية والأمثلة المتعلمة',
+    inspectorTabArch: 'مواصفات البنية',
+    inspectorTabExamples: (c) => `الأمثلة (${c})`,
+    inspectorVocab: 'المفردات',
+    inspectorRepeatPolicy: 'سياسة التكرار لكل كلمة',
+    inspectorSlots: 'خانات الوزن لكل مدخل',
+    inspectorActiveWeights: 'الأوزان النشطة المعدلة',
+    inspectorSharedWeights: 'أوزان المحول المشتركة',
+    inspectorTotalWeights: 'إجمالي خانات الوزن',
+    inspectorDimensions: 'أبعاد وبنية المحول',
+    inspectorTrainSteps: 'خطوات التدريب / تحديثات السياق',
+    inspectorTransitions: 'الأمثلة / الانتقالات',
+    inspectorExportZip: 'تصدير النموذج (ZIP)',
+    inspectorImport: 'استيراد نموذج (.json / .zip)',
+    inspectorReset: 'تصفير — ارجع فارغ',
+    inspectorConfirmReset: 'تأكيد التصفير؟',
+    inspectorYesReset: 'نعم، صفّر',
+    inspectorLogsTitle: 'سجل التدريب والاستدلال',
+    inspectorClearLogs: 'مسح السجل',
+    inspectorLogsEmpty: 'السجل فارغ',
+    inspectorNoExamples: 'لا توجد أمثلة مدربة بعد — ابدأ بتدريب النموذج لعرض الأوزان والأمثلة هنا',
+    inspectorTableQuestion: 'السؤال / المدخل',
+    inspectorTableAnswer: 'الرد المتعلم',
+    inspectorTableWeight: 'الوزن',
+    inspectorLawUnique: 'قانون التوليد الصارم: الكلمة لا تتكرر في القاموس، وتستخرج الردود من الخانات السياقية ومسار الانتقالات مع منع التكرار.',
+    inspectorLawRepeat: (maxR) => `يُسمح بإنشاء حتى ${maxR} نسخ سياقية للكلمة عند اختلاف محيطها، وتُدمج تنبؤاتها النظيفة عند توليد الرد.`,
+
+    canvasTitle: 'خريطة الشبكة العصبية وتدفق الانتباه الحي',
+    canvasSubtitle: 'عرض بصري مباشر لحسابات الانتباه متعدد الرؤوس، أوزان الكلمات، وتنشيط SiLU لكل طبقة',
+    canvasPulseBtn: 'نبضة استدلال تجريبية',
+    canvasExportBlueprint: 'تصدير مخطط البنية (JSON)',
+    canvasApplyArch: 'تطبيق أبعاد الشبكة',
+    canvasLayersLabel: 'طبقات المحول',
+    canvasHeadsLabel: 'رؤوس الانتباه',
+    canvasDimLabel: 'بُعد التضمين (Dim)',
+    canvasContextLabel: 'نافذة السياق',
+    canvasSubwordLabel: 'جذور صرفية',
   },
+
   en: {
     appName: 'Super AI Enterprise Platform',
+    appTitleBanner: 'Complete Neural Architecture via Weight-Only Adaptation',
+    appSubtitle: (l, h, d, hd) => `Local Neural Engine · ${l} Layers × ${h} Heads · Dim ${d}×${hd} · AdamW + Web Worker`,
+    appLawUnique: (s) => `Current Operating Rule: Single canonical vocabulary entry (no repetition), each allocated ${s.toLocaleString('en-US')} weight slots dynamically while preserving past weights.`,
+    appLawRepeat: (r, s) => `Current Operating Rule: Contextual repetition enabled up to ${r} variants per word (${s.toLocaleString('en-US')} slots each) to separate multi-sense meanings and improve response fidelity.`,
+    appBackpropDesc: (l, b) => `The model trains via full backpropagation across ${l} multi-head layers (RMSNorm + SiLU + AdamW + ${b} subword roots) and merges conversational memory to generate responses word by word.`,
+
     enterpriseBanner: 'Super AI Solutions for Enterprises & Businesses',
     enterpriseTitle: 'Super AI Enterprise Platform',
     enterpriseDesc: 'An ultra-fast local neural engine built for corporations and organizations requiring absolute data privacy, zero external cloud dependencies, and weight-only Transformer training.',
@@ -167,6 +524,10 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     contactFounder: 'Contact Founder & Engineer:',
     contactConsulting: 'Available for Enterprise AI Consulting',
     contactButton: 'Contact Us Now',
+    b2bPartnership: 'For business partnerships and AI integration in your enterprise:',
+    b2bExpertiseAdamW: 'Extensive expertise in Deep Learning & AdamW optimization',
+    b2bExpertisePrivacy: 'Designing air-gapped zero-leakage enterprise architectures',
+
     navEnterprise: 'Enterprise',
     navMetrics: 'Metrics',
     navCanvas: 'Neural Canvas',
@@ -174,6 +535,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     navTraining: 'Training',
     exportModel: 'Export Model',
     exporting: 'Exporting...',
+
     profilesTitle: 'Auto-Configuration Profiles by Model Type',
     profilesDesc: 'Select a model type to instantly adjust dimensions, weight slots, training rounds, and repetition policies in your browser',
     activeProfile: 'Active Auto Profile',
@@ -213,9 +575,174 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     certViewButton: 'View My Official Certificate & Seal',
     certPrint: 'Print / Save Official Certificate',
     certClose: 'Close',
+
+    metricVocab: 'Learned Vocabulary',
+    metricWeights: 'Total Weights & Slots',
+    metricLoss: 'Loss Rate',
+    metricMemory: 'Chat Memory',
+    metricEmpty: 'Empty (Built on training)',
+    metricSteps: 'steps',
+    metricMessages: 'messages',
+    metricCurveTitle: 'Training Loss Minimization Curve (Last 120 steps)',
+    metricCurveEmpty: 'Model is currently empty — loss curve appears upon training start',
+    metricUniqueSub: (ex, tr) => `${ex.toLocaleString('en-US')} examples · ${tr.toLocaleString('en-US')} transitions`,
+    metricRepeatSub: (base, vars, ex) => `${base.toLocaleString('en-US')} base + ${vars.toLocaleString('en-US')} variants · ${ex.toLocaleString('en-US')} examples`,
+
+    chatTitle: 'Neural Chat & Reasoning',
+    chatSubtitle: 'Generates responses token by token from weights & transitions',
+    chatModeAdaptive: 'Adaptive Hybrid Generation',
+    chatModeGreedy: 'Greedy Highest Probability',
+    chatModeSample: 'Exploratory Free Sampling',
+    chatPersonaLabel: 'Model Persona & Prompt Direction',
+    chatPersonaPlaceholder: 'Write system persona and role instructions here...',
+    chatEmptyNotice: 'No messages yet — ask the model and it will answer strictly from trained weights.',
+    chatThinkingLabel: 'Internal Neural Reasoning Pathway:',
+    chatInputPlaceholder: 'Type your message or prompt here... (Press Enter to send)',
+    chatSend: 'Send',
+    chatThinking: 'Reasoning...',
+    chatClear: 'Clear Memory',
+    chatConfidence: 'Confidence',
+    chatStrategy: 'Strategy',
+    chatStrategyNeural: 'Neural Generative',
+    chatStrategyEvolved: 'Evolved Hybrid Inference',
+    chatStrategySelfAware: 'Live Self-Awareness',
+    chatStrategyMatch: 'Trained Weights Match',
+
+    replyGuideTitle: 'How the Model Reasons & Replies',
+    replyGuideSubtitle: 'Real mechanics of token extraction from weights and transitions for experimentation',
+    replyGuideStep1Title: 'Conversational Memory & Subword Root Fusion',
+    replyGuideStep1Desc: (ctx, bk) => `Fuses recent dialogue with your query within a ${ctx}-word window and segments unseen tokens into ${bk} subword buckets for morphological comprehension.`,
+    replyGuideStep2Title: (l) => `Neural Inference from Layer ${l} Attention`,
+    replyGuideStep2Desc: (l, h) => `Passes context through ${l} attention layers with ${h} heads, computing top salient tokens and real logits in the reasoning pathway.`,
+    replyGuideStep3Title: 'Automatic Scaling by Network Dimensions & Slots',
+    replyGuideStep3Desc: (l, d, s, t, p) => `As dimensions (${l}×${d}) and slots (${s.toLocaleString('en-US')}) grow, memory window and reasoning depth expand automatically: Current Level "${t}" (${p}%).`,
+    replyGuideStep4Title: 'Self-Awareness & Verifiable Hybrid Retrieval',
+    replyGuideStep4Desc: 'Reports live architecture specs when queried about its identity, blending example weights with Transformer logits upon exact match.',
+    replyGuideStep5TitleUnique: 'Autonomous Evolution & Repeat Prevention',
+    replyGuideStep5DescUnique: 'Identifies unconfident replies as learning gaps, reinforcing slot weights while strictly penalizing repetition.',
+    replyGuideStep5TitleRepeat: (r) => `Multi-Sense Refinement (${r}× variants)`,
+    replyGuideStep5DescRepeat: (r) => `Selects the contextual variant among ${r} available copies, fusing output probabilities for precise meaning resolution.`,
+    replyGuideFooterTip: 'Experiment tip: Ask a question matching training, then alter one word to observe point shifts (+2 / +1 / +10).',
+
+    trainTitle: 'Training Studio (Weight Only)',
+    trainSubtitle: 'Each line forms a discrete learning unit — training creates and updates weights (weight-only)',
+    trainClear: 'Clear',
+    trainReadyLines: (c) => `${c.toLocaleString('en-US')} lines ready`,
+    trainLibraryTitle: (c) => `Training Sample Library & Search Engine (${c.toLocaleString('en-US')} texts)`,
+    trainSearchPlaceholder: 'Search training samples by keyword or phrase...',
+    trainInsertAll: (c) => `Insert All Samples (${c.toLocaleString('en-US')})`,
+    trainInsertPack: (c) => `Insert Projects Pack (${c.toLocaleString('en-US')})`,
+    trainField: 'Category',
+    trainFromLine: 'From line',
+    trainCount: 'Count',
+    trainAll: (tot) => `All (${tot})`,
+    trainInsertReplace: 'Insert (Replace)',
+    trainInsertAppend: 'Add to Current',
+    trainCorpusLabel: 'Training Corpus (Model is blank — you teach it or insert from library)',
+    trainCorpusPlaceholder: 'Paste your custom training text here or insert batches from the library above...',
+    trainSlotsLabel: 'Weight Slots per Word',
+    trainSlotsDesc: 'Each word possesses this number of weight slots — scaling unlocks deeper contextual connections',
+    trainRoundsLabel: 'Training Rounds (Epochs)',
+    trainRoundsDesc: '1 = Single pass · 3 = Consolidate shortcuts without resetting',
+    trainRepetitionTitle: 'Vocabulary Repetition & Multi-Sense Policy',
+    trainRepetitionCurrentUnique: 'Current: Single Canonical Word (1/word)',
+    trainRepetitionCurrentRepeat: (maxR) => `Current: Allow Repetition (up to ${maxR} copies/word)`,
+    trainSingleWordTitle: 'Single Word (Update Weights Only)',
+    trainSingleWordDesc: 'Stores word once in dictionary and adjusts context slots while forbidding repeat in replies',
+    trainAllowRepeatTitle: 'Allow Word Repetition (Multi-Sense)',
+    trainAllowRepeatDesc: 'Creates contextual copies when meaning diverges, weighting the matching sense in responses',
+    trainRepeatSizeLabel: 'Allowed Repetition Volume per Word (2 – 50)',
+    trainQuickRepeatValues: 'Quick repeat volume presets',
+    trainStrictUniqueNote: 'Strict Mode: Word remains unique in dictionary, boosting context slot weights and heavily penalizing repetition.',
+    trainStartBtn: 'Start Training with Configured Slots & Rounds',
+    trainTrainingActiveBtn: 'Training in Progress...',
+    trainStopBtn: 'Stop Training',
+    trainRoundOf: (cur, tot, s) => `Round ${cur} of ${tot} · ${s.toLocaleString('en-US')} slots/word`,
+    trainStepsCount: (done, tot) => `${done.toLocaleString('en-US')} / ${tot.toLocaleString('en-US')} steps`,
+    trainSingleRoundPreset: '1 Round',
+    trainMultiRoundPreset: (r) => `${r} Rounds`,
+    trainSlotsFooter: (s) => `Slots per word: ${s.toLocaleString('en-US')}`,
+    trainRoundsFooter: (r) => `Current rounds: ${r}`,
+    trainEditDimensions: 'Edit Network Dimensions',
+
+    trainingGuideTitle: 'How Weight-Only Training Works',
+    trainingGuideSubtitle: 'Token processing pipeline and neural matrix updates inside the engine',
+    trainingGuideStep1Title: 'Line Tokenization into Learning Units',
+    trainingGuideStep1Desc: 'Short lines (<3 chars) are filtered out. Lines containing "?" are split into prompt-response pairs.',
+    trainingGuideStep2Title: 'Transition Updates & Example Weighting',
+    trainingGuideStep2Desc: 'Adjacent bigrams are registered. Repeating exact pairs increases example weight by +1 without duplication.',
+    trainingGuideStep3TitleUnique: 'Automatic Slot Adaptation without Repetition',
+    trainingGuideStep3DescUnique: (s) => `Word is never duplicated in dictionary; recurrent appearances dynamically update context slots (${s.toLocaleString('en-US')} slots) while preserving past weights.`,
+    trainingGuideStep3TitleRepeat: (r) => `Multi-Sense Disambiguation up to ${r} variants`,
+    trainingGuideStep3DescRepeat: (r, s) => `Different surrounding context spawns independent variants (up to ${r} copies, each with ${s.toLocaleString('en-US')} slots) to accurately discern distinct meanings.`,
+    trainingGuideStep4Title: (l, h) => `Building ${l} Layers with ${h} Heads, RMSNorm & Subwords`,
+    trainingGuideStep4Desc: (l, h, d, hd, b, ctx) => `Weights initialize blank (0 weights), constructing ${l} attention layers with ${h} heads (Dim ${d}×${hd}) with RMSNorm, SiLU, ${b} subword roots, and ${ctx} context.`,
+    trainingGuideStep5Title: (l) => `Full Backpropagation & AdamW in Web Worker`,
+    trainingGuideStep5Desc: (l) => `Performs complete backpropagation through all ${l} layers to embedding and position matrices via AdamW in a Web Worker without blocking the main UI thread.`,
+    trainingGuideFooterTip: 'Experiment tip: Train prompt-reply pairs for 1 round, then repeat 3 or 30 rounds to observe loss reduction.',
+
+    selfEvoTitle: 'Self-Awareness & Autonomous Skill Evolution',
+    selfEvoSubtitle: 'Autonomous evolution engine monitoring knowledge gaps and self-improving from live dialogue',
+    selfEvoStatusActive: 'Autonomous Evolution Active',
+    selfEvoStatusPaused: 'Autonomous Evolution Paused',
+    selfEvoToggleActive: 'Pause Autonomous Evolution',
+    selfEvoToggleInactive: 'Enable Autonomous Evolution',
+    selfEvoRunCycle: 'Run Evolution Cycle Now',
+    selfEvoAskSelf: 'Ask Model: Who Are You?',
+    selfEvoGapsTitle: 'Discovered Learning Gaps from Unanswered Queries',
+    selfEvoStageGap: 'Teach in Studio',
+    selfEvoNoGaps: 'No learning gaps detected currently — the model answers with confidence or hasn\'t been queried yet.',
+    selfEvoMetricsLearned: 'Verified Learned Examples',
+    selfEvoMetricsWeak: 'Gaps Requiring Training',
+    selfEvoMetricsEvolved: 'Completed Evolution Cycles',
+
+    inspectorTitle: 'Architecture Status & Learned Examples',
+    inspectorTabArch: 'Architecture Specs',
+    inspectorTabExamples: (c) => `Examples (${c})`,
+    inspectorVocab: 'Vocabulary',
+    inspectorRepeatPolicy: 'Word Repetition Policy',
+    inspectorSlots: 'Weight Slots per Entry',
+    inspectorActiveWeights: 'Active Adjusted Weights',
+    inspectorSharedWeights: 'Shared Transformer Weights',
+    inspectorTotalWeights: 'Total Weight Slots',
+    inspectorDimensions: 'Transformer Dimensions',
+    inspectorTrainSteps: 'Training Steps / Context Updates',
+    inspectorTransitions: 'Examples / Transitions',
+    inspectorExportZip: 'Export Model (ZIP)',
+    inspectorImport: 'Import Model (.json / .zip)',
+    inspectorReset: 'Reset — Back to Blank',
+    inspectorConfirmReset: 'Confirm Reset?',
+    inspectorYesReset: 'Yes, Reset',
+    inspectorLogsTitle: 'Training & Inference Log',
+    inspectorClearLogs: 'Clear Log',
+    inspectorLogsEmpty: 'Log is empty',
+    inspectorNoExamples: 'No learned examples yet — start training the model to display weights and examples here.',
+    inspectorTableQuestion: 'Prompt / Input',
+    inspectorTableAnswer: 'Learned Output',
+    inspectorTableWeight: 'Weight',
+    inspectorLawUnique: 'Strict Generation Law: Vocabulary remains unique in dictionary, extracting replies from context slots while preventing repetition.',
+    inspectorLawRepeat: (maxR) => `Allows up to ${maxR} contextual copies per word when surroundings diverge, blending clean predictions upon generation.`,
+
+    canvasTitle: 'Live Neural Network Map & Attention Flow',
+    canvasSubtitle: 'Interactive visualization of multi-head attention computations, word embeddings, and SiLU activations',
+    canvasPulseBtn: 'Trigger Inference Pulse',
+    canvasExportBlueprint: 'Export Blueprint (JSON)',
+    canvasApplyArch: 'Apply Architecture Dimensions',
+    canvasLayersLabel: 'Transformer Layers',
+    canvasHeadsLabel: 'Attention Heads',
+    canvasDimLabel: 'Embedding Dim',
+    canvasContextLabel: 'Context Window',
+    canvasSubwordLabel: 'Subword Buckets',
   },
+
   es: {
     appName: 'Plataforma de Super Inteligencia Artificial',
+    appTitleBanner: 'Arquitectura completa mediante ajuste exclusivo de pesos',
+    appSubtitle: (l, h, d, hd) => `Motor neuronal local · ${l} Capas × ${h} Cabezales · Dim ${d}×${hd} · AdamW + Web Worker`,
+    appLawUnique: (s) => `Regla actual: Entrada única en el vocabulario (sin repetición), asignando ${s.toLocaleString('en-US')} ranuras por palabra.`,
+    appLawRepeat: (r, s) => `Regla actual: Repetición contextual permitida hasta ${r} variantes por palabra (${s.toLocaleString('en-US')} ranuras c/u) para desambiguar significados.`,
+    appBackpropDesc: (l, b) => `El modelo entrena mediante retropropagación completa a través de ${l} capas con ${b} raíces morfológicas y genera respuestas palabra por palabra.`,
+
     enterpriseBanner: 'Soluciones de Super IA para Empresas y Negocios',
     enterpriseTitle: 'Plataforma Super AI Enterprise',
     enterpriseDesc: 'Un motor neuronal local ultrarrápido creado para corporaciones que exigen privacidad absoluta de datos y entrenamiento Transformer exclusivo de pesos.',
@@ -234,6 +761,10 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     contactFounder: 'Contacto del Fundador:',
     contactConsulting: 'Disponible para Consultoría de IA Empresarial',
     contactButton: 'Contáctenos',
+    b2bPartnership: 'Para alianzas comerciales e integración de IA en su empresa:',
+    b2bExpertiseAdamW: 'Amplia experiencia en aprendizaje profundo y optimización AdamW',
+    b2bExpertisePrivacy: 'Diseño de arquitecturas empresariales 100% privadas y aisladas',
+
     navEnterprise: 'Empresas',
     navMetrics: 'Métricas',
     navCanvas: 'Lienzo Neuronal',
@@ -241,6 +772,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     navTraining: 'Entrenamiento',
     exportModel: 'Exportar Modelo',
     exporting: 'Exportando...',
+
     profilesTitle: 'Perfiles de Configuración Automática',
     profilesDesc: 'Seleccione un tipo de modelo para ajustar instantáneamente dimensiones y ranuras de peso',
     activeProfile: 'Perfil Activo',
@@ -280,9 +812,174 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     certViewButton: 'Ver Mi Certificado y Sello Oficial',
     certPrint: 'Imprimir / Guardar Certificado',
     certClose: 'Cerrar',
+
+    metricVocab: 'Vocabulario Aprendido',
+    metricWeights: 'Pesos y Ranuras Totales',
+    metricLoss: 'Tasa de Pérdida (Loss)',
+    metricMemory: 'Memoria de Chat',
+    metricEmpty: 'Vacío (Se crea al entrenar)',
+    metricSteps: 'pasos',
+    metricMessages: 'mensajes',
+    metricCurveTitle: 'Curva de Minimización de Pérdida (Últimos 120 pasos)',
+    metricCurveEmpty: 'El modelo está vacío — la curva aparecerá al iniciar el entrenamiento',
+    metricUniqueSub: (ex, tr) => `${ex.toLocaleString('en-US')} ejemplos · ${tr.toLocaleString('en-US')} transiciones`,
+    metricRepeatSub: (base, vars, ex) => `${base.toLocaleString('en-US')} base + ${vars.toLocaleString('en-US')} variantes · ${ex.toLocaleString('en-US')} ejemplos`,
+
+    chatTitle: 'Chat y Razonamiento Neuronal',
+    chatSubtitle: 'Genera respuestas token por token desde pesos y transiciones',
+    chatModeAdaptive: 'Generación Híbrida Adaptativa',
+    chatModeGreedy: 'Máxima Probabilidad (Codiciosa)',
+    chatModeSample: 'Muestreo Libre Exploratorio',
+    chatPersonaLabel: 'Personalidad e Instrucciones (Persona)',
+    chatPersonaPlaceholder: 'Escriba instrucciones de personalidad aquí...',
+    chatEmptyNotice: 'No hay mensajes aún — pregunte al modelo y responderá desde los pesos entrenados.',
+    chatThinkingLabel: 'Ruta de Razonamiento Neuronal Interno:',
+    chatInputPlaceholder: 'Escriba su mensaje aquí... (Enter para enviar)',
+    chatSend: 'Enviar',
+    chatThinking: 'Razonando...',
+    chatClear: 'Limpiar Memoria',
+    chatConfidence: 'Confianza',
+    chatStrategy: 'Estrategia',
+    chatStrategyNeural: 'Generativa Neuronal',
+    chatStrategyEvolved: 'Inferencia Híbrida Evolucionada',
+    chatStrategySelfAware: 'Autoconocimiento en Vivo',
+    chatStrategyMatch: 'Coincidencia de Pesos',
+
+    replyGuideTitle: 'Cómo Razona y Responde el Modelo',
+    replyGuideSubtitle: 'Mecánica real de extracción de tokens desde pesos y matrices de transición',
+    replyGuideStep1Title: 'Fusión de Memoria y Raíces Subléxicas',
+    replyGuideStep1Desc: (ctx, bk) => `Combina mensajes recientes en una ventana de ${ctx} palabras y descompone términos en ${bk} raíces morfológicas.`,
+    replyGuideStep2Title: (l) => `Inferencia Neuronal desde Atención de Capa ${l}`,
+    replyGuideStep2Desc: (l, h) => `Pasa el contexto por ${l} capas de atención con ${h} cabezales, calculando los tokens más relevantes.`,
+    replyGuideStep3Title: 'Escalado Automático por Dimensiones y Ranuras',
+    replyGuideStep3Desc: (l, d, s, t, p) => `Al aumentar dimensiones (${l}×${d}) y ranuras (${s.toLocaleString('en-US')}), la memoria y razonamiento se expanden: Nivel "${t}" (${p}%).`,
+    replyGuideStep4Title: 'Autoconocimiento y Recuperación Híbrida',
+    replyGuideStep4Desc: 'Informa especificaciones de su arquitectura cuando se le pregunta sobre su identidad.',
+    replyGuideStep5TitleUnique: 'Evolución Autónoma y Prevención de Repeticiones',
+    replyGuideStep5DescUnique: 'Detecta preguntas débiles y refuerza ranuras contextuales penalizando la repetición.',
+    replyGuideStep5TitleRepeat: (r) => `Refinamiento Multisentido (${r}× variantes)`,
+    replyGuideStep5DescRepeat: (r) => `Selecciona la variante contextual adecuada entre ${r} copias para máxima precisión.`,
+    replyGuideFooterTip: 'Consejo: Pregunte con redacción idéntica al entrenamiento y cambie una palabra para ver variaciones.',
+
+    trainTitle: 'Estudio de Entrenamiento (Solo Pesos)',
+    trainSubtitle: 'Cada línea forma una unidad de aprendizaje — el entrenamiento crea y actualiza pesos',
+    trainClear: 'Vaciar',
+    trainReadyLines: (c) => `${c.toLocaleString('en-US')} líneas listas`,
+    trainLibraryTitle: (c) => `Biblioteca de Muestras y Motor de Búsqueda (${c.toLocaleString('en-US')} textos)`,
+    trainSearchPlaceholder: 'Buscar muestras de entrenamiento por palabra...',
+    trainInsertAll: (c) => `Insertar Todas las Muestras (${c.toLocaleString('en-US')})`,
+    trainInsertPack: (c) => `Insertar Paquete de Proyectos (${c.toLocaleString('en-US')})`,
+    trainField: 'Categoría',
+    trainFromLine: 'Desde línea',
+    trainCount: 'Cantidad',
+    trainAll: (tot) => `Todos (${tot})`,
+    trainInsertReplace: 'Insertar como Reemplazo',
+    trainInsertAppend: 'Añadir al Actual',
+    trainCorpusLabel: 'Texto de Entrenamiento (El modelo está vacío — usted le enseña)',
+    trainCorpusPlaceholder: 'Pegue su texto de entrenamiento aquí o inserte lotes desde la biblioteca...',
+    trainSlotsLabel: 'Ranuras de Peso por Palabra',
+    trainSlotsDesc: 'Cada palabra posee esta cantidad de ranuras — incrementarlo expande la profundidad de conexión',
+    trainRoundsLabel: 'Rondas de Entrenamiento (Épocas)',
+    trainRoundsDesc: '1 = Una pasada · 3 = Consolidar atajos sin reiniciar',
+    trainRepetitionTitle: 'Política de Repetición y Multisentido de Palabras',
+    trainRepetitionCurrentUnique: 'Actual: Palabra única en diccionario (1/palabra)',
+    trainRepetitionCurrentRepeat: (maxR) => `Actual: Permitir repetición (hasta ${maxR} copias/palabra)`,
+    trainSingleWordTitle: 'Palabra Única (Solo Actualizar Pesos)',
+    trainSingleWordDesc: 'Guarda la palabra una vez y ajusta ranuras de contexto impidiendo repetición',
+    trainAllowRepeatTitle: 'Permitir Repetición (Multisentido)',
+    trainAllowRepeatDesc: 'Crea copias contextuales cuando el significado difiere, ponderando el sentido adecuado',
+    trainRepeatSizeLabel: 'Volumen de Repetición Permitido por Palabra (2 – 50)',
+    trainQuickRepeatValues: 'Valores rápidos de repetición',
+    trainStrictUniqueNote: 'Modo Estricto: La palabra permanece única en el diccionario, reforzando pesos y penalizando repetición.',
+    trainStartBtn: 'Iniciar Entrenamiento con Ranuras y Rondas Configuradas',
+    trainTrainingActiveBtn: 'Entrenamiento en Curso...',
+    trainStopBtn: 'Detener Entrenamiento',
+    trainRoundOf: (cur, tot, s) => `Ronda ${cur} de ${tot} · ${s.toLocaleString('en-US')} ranuras/palabra`,
+    trainStepsCount: (done, tot) => `${done.toLocaleString('en-US')} / ${tot.toLocaleString('en-US')} pasos`,
+    trainSingleRoundPreset: '1 Ronda',
+    trainMultiRoundPreset: (r) => `${r} Rondas`,
+    trainSlotsFooter: (s) => `Ranuras por palabra: ${s.toLocaleString('en-US')}`,
+    trainRoundsFooter: (r) => `Rondas actuales: ${r}`,
+    trainEditDimensions: 'Modificar Dimensiones de Red',
+
+    trainingGuideTitle: 'Cómo Funciona el Entrenamiento Exclusivo de Pesos',
+    trainingGuideSubtitle: 'Flujo de procesamiento de tokens y actualización de matrices neuronales',
+    trainingGuideStep1Title: 'Segmentación de Líneas en Unidades de Aprendizaje',
+    trainingGuideStep1Desc: 'Líneas cortas (<3 caracteres) se omiten. Signos de "?" dividen en preguntas y respuestas.',
+    trainingGuideStep2Title: 'Actualización de Transiciones y Pesos de Ejemplos',
+    trainingGuideStep2Desc: 'Pares idénticos repetidos incrementan el peso del ejemplo en +1 sin duplicaciones.',
+    trainingGuideStep3TitleUnique: 'Adaptación Automática de Ranuras sin Duplicados',
+    trainingGuideStep3DescUnique: (s) => `La palabra nunca se repite; apariciones consecutivas ajustan ranuras de su saldo (${s.toLocaleString('en-US')}).`,
+    trainingGuideStep3TitleRepeat: (r) => `Desambiguación Multisentido hasta ${r} variantes`,
+    trainingGuideStep3DescRepeat: (r, s) => `Contextos diferentes crean variantes independientes (${r} copias, cada una con ${s.toLocaleString('en-US')} ranuras).`,
+    trainingGuideStep4Title: (l, h) => `Construcción de ${l} Capas con ${h} Cabezales y Subpalabras`,
+    trainingGuideStep4Desc: (l, h, d, hd, b, ctx) => `Comienza vacío (0 pesos), construyendo ${l} capas (${d}×${hd}) con RMSNorm, SiLU, ${b} raíces y ventana de ${ctx}.`,
+    trainingGuideStep5Title: (l) => `Retropropagación Completa y AdamW en Web Worker`,
+    trainingGuideStep5Desc: (l) => `Ejecuta retropropagación completa en las ${l} capas hacia incrustaciones mediante AdamW en Web Worker sin congelar la UI.`,
+    trainingGuideFooterTip: 'Consejo: Entrene preguntas y respuestas para 1 ronda, luego repita 3 o 30 para observar la reducción de Loss.',
+
+    selfEvoTitle: 'Autoconocimiento y Evolución Automática de Habilidades',
+    selfEvoSubtitle: 'Motor de autoevolución que detecta lagunas de conocimiento y aprende del diálogo en vivo',
+    selfEvoStatusActive: 'Evolución Automática Activa',
+    selfEvoStatusPaused: 'Evolución Automática Pausada',
+    selfEvoToggleActive: 'Pausar Evolución Automática',
+    selfEvoToggleInactive: 'Activar Evolución Automática',
+    selfEvoRunCycle: 'Ejecutar Ciclo de Evolución Ahora',
+    selfEvoAskSelf: 'Preguntar al Modelo: ¿Quién Eres?',
+    selfEvoGapsTitle: 'Lagunas de Aprendizaje Detectadas de Preguntas no Respondidas',
+    selfEvoStageGap: 'Enseñar en Estudio',
+    selfEvoNoGaps: 'No hay lagunas detectadas actualmente — el modelo responde con seguridad o no ha sido consultado.',
+    selfEvoMetricsLearned: 'Ejemplos Aprendidos Verificados',
+    selfEvoMetricsWeak: 'Lagunas que Requieren Entrenamiento',
+    selfEvoMetricsEvolved: 'Ciclos de Evolución Completados',
+
+    inspectorTitle: 'Estado de la Arquitectura y Ejemplos Aprendidos',
+    inspectorTabArch: 'Especificaciones',
+    inspectorTabExamples: (c) => `Ejemplos (${c})`,
+    inspectorVocab: 'Vocabulario',
+    inspectorRepeatPolicy: 'Política de Repetición',
+    inspectorSlots: 'Ranuras de Peso por Entrada',
+    inspectorActiveWeights: 'Pesos Activos Ajustados',
+    inspectorSharedWeights: 'Pesos Compartidos Transformer',
+    inspectorTotalWeights: 'Ranuras Totales de Peso',
+    inspectorDimensions: 'Dimensiones del Transformer',
+    inspectorTrainSteps: 'Pasos de Entrenamiento',
+    inspectorTransitions: 'Ejemplos / Transiciones',
+    inspectorExportZip: 'Exportar Modelo (ZIP)',
+    inspectorImport: 'Importar Modelo (.json / .zip)',
+    inspectorReset: 'Reiniciar — Volver a Vacío',
+    inspectorConfirmReset: '¿Confirmar Reinicio?',
+    inspectorYesReset: 'Sí, reiniciar',
+    inspectorLogsTitle: 'Registro de Entrenamiento e Inferencia',
+    inspectorClearLogs: 'Borrar Registro',
+    inspectorLogsEmpty: 'El registro está vacío',
+    inspectorNoExamples: 'No hay ejemplos aprendidos aún — entrene el modelo para visualizar datos aquí.',
+    inspectorTableQuestion: 'Pregunta / Entrada',
+    inspectorTableAnswer: 'Respuesta Aprendida',
+    inspectorTableWeight: 'Peso',
+    inspectorLawUnique: 'Ley de Generación Estricta: El vocabulario permanece único, extrayendo respuestas de ranuras contextuales sin repetir.',
+    inspectorLawRepeat: (maxR) => `Permite hasta ${maxR} variantes contextuales por palabra para generar respuestas con máxima precisión.`,
+
+    canvasTitle: 'Mapa de Red Neuronal y Flujo de Atención en Vivo',
+    canvasSubtitle: 'Visualización interactiva de cálculos de atención multi-cabezal, incrustaciones y activaciones SiLU',
+    canvasPulseBtn: 'Pulso de Inferencia de Prueba',
+    canvasExportBlueprint: 'Exportar Plano (JSON)',
+    canvasApplyArch: 'Aplicar Dimensiones',
+    canvasLayersLabel: 'Capas Transformer',
+    canvasHeadsLabel: 'Cabezales de Atención',
+    canvasDimLabel: 'Dimensión (Dim)',
+    canvasContextLabel: 'Ventana de Contexto',
+    canvasSubwordLabel: 'Raíces Morfológicas',
   },
+
   fr: {
     appName: 'Plateforme Super Intelligence Artificielle',
+    appTitleBanner: 'Architecture complète par ajustement exclusif des poids',
+    appSubtitle: (l, h, d, hd) => `Moteur neural local · ${l} Couches × ${h} Têtes · Dim ${d}×${hd} · AdamW + Web Worker`,
+    appLawUnique: (s) => `Règle actuelle : Entrée unique dans le vocabulaire (sans répétition), allouant ${s.toLocaleString('en-US')} slots par mot.`,
+    appLawRepeat: (r, s) => `Règle actuelle : Répétition contextuelle autorisée jusqu'à ${r} variantes par mot (${s.toLocaleString('en-US')} slots chacun).`,
+    appBackpropDesc: (l, b) => `Le modèle s'entraîne par rétropropagation complète à travers ${l} couches avec ${b} racines sous-lexicales.`,
+
     enterpriseBanner: 'Solutions Super IA pour Entreprises',
     enterpriseTitle: 'Plateforme Super AI Enterprise',
     enterpriseDesc: 'Un moteur neural local ultra-rapide conçu pour les entreprises exigeant une confidentialité absolue et un entraînement Transformer par poids.',
@@ -301,6 +998,10 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     contactFounder: 'Contact du Fondateur :',
     contactConsulting: 'Disponible pour Conseil en IA d’Entreprise',
     contactButton: 'Contactez-nous',
+    b2bPartnership: 'Pour partenariats commerciaux et intégration d’IA en entreprise :',
+    b2bExpertiseAdamW: 'Vaste expertise en apprentissage profond et optimisation AdamW',
+    b2bExpertisePrivacy: 'Conception d’architectures isolées 100% privées pour grands comptes',
+
     navEnterprise: 'Entreprise',
     navMetrics: 'Métriques',
     navCanvas: 'Réseau Neural',
@@ -308,6 +1009,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     navTraining: 'Entraînement',
     exportModel: 'Exporter',
     exporting: 'Exportation...',
+
     profilesTitle: 'Profils de Configuration Automatique',
     profilesDesc: 'Sélectionnez un type de modèle pour ajuster instantanément les dimensions et les poids',
     activeProfile: 'Profil Actif',
@@ -347,9 +1049,174 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     certViewButton: 'Voir Mon Certificat et Sceau Officiel',
     certPrint: 'Imprimer / Enregistrer le Certificat',
     certClose: 'Fermer',
+
+    metricVocab: 'Vocabulaire Appris',
+    metricWeights: 'Poids & Slots Totaux',
+    metricLoss: 'Taux de Perte (Loss)',
+    metricMemory: 'Mémoire de Chat',
+    metricEmpty: 'Vide (Créé à l’entraînement)',
+    metricSteps: 'étapes',
+    metricMessages: 'messages',
+    metricCurveTitle: 'Courbe de Réduction de Perte (120 dernières étapes)',
+    metricCurveEmpty: 'Le modèle est vide — la courbe apparaîtra au début de l’entraînement',
+    metricUniqueSub: (ex, tr) => `${ex.toLocaleString('en-US')} exemples · ${tr.toLocaleString('en-US')} transitions`,
+    metricRepeatSub: (base, vars, ex) => `${base.toLocaleString('en-US')} base + ${vars.toLocaleString('en-US')} variantes · ${ex.toLocaleString('en-US')} exemples`,
+
+    chatTitle: 'Discussion & Raisonnement Neural',
+    chatSubtitle: 'Génère des réponses mot par mot à partir des poids et transitions',
+    chatModeAdaptive: 'Génération Hybride Adaptative',
+    chatModeGreedy: 'Plus Haute Probabilité (Gloutonne)',
+    chatModeSample: 'Échantillonnage Libre Exploratoire',
+    chatPersonaLabel: 'Personnalité & Instructions (Persona)',
+    chatPersonaPlaceholder: 'Écrivez les directives de personnalité ici...',
+    chatEmptyNotice: 'Aucun message pour l’instant — posez une question au modèle et il répondra depuis les poids entraînés.',
+    chatThinkingLabel: 'Cheminement du Raisonnement Neural :',
+    chatInputPlaceholder: 'Tapez votre message ici... (Entrée pour envoyer)',
+    chatSend: 'Envoyer',
+    chatThinking: 'Raisonnement...',
+    chatClear: 'Vider Mémoire',
+    chatConfidence: 'Confiance',
+    chatStrategy: 'Stratégie',
+    chatStrategyNeural: 'Générative Neurale',
+    chatStrategyEvolved: 'Inférence Hybride Évoluée',
+    chatStrategySelfAware: 'Conscience de Soi en Direct',
+    chatStrategyMatch: 'Correspondance des Poids',
+
+    replyGuideTitle: 'Comment le Modèle Raisonne et Répond',
+    replyGuideSubtitle: 'Mécanismes réels d’extraction des tokens à partir des poids et transitions',
+    replyGuideStep1Title: 'Fusion de la Mémoire et Racines Sous-lexicales',
+    replyGuideStep1Desc: (ctx, bk) => `Combine les messages récents dans une fenêtre de ${ctx} mots et décompose les termes en ${bk} racines.`,
+    replyGuideStep2Title: (l) => `Inférence Neurale depuis l'Attention Couche ${l}`,
+    replyGuideStep2Desc: (l, h) => `Passe le contexte à travers ${l} couches d'attention avec ${h} têtes.`,
+    replyGuideStep3Title: 'Mise à l’Échelle Automatique par Dimensions et Slots',
+    replyGuideStep3Desc: (l, d, s, t, p) => `En augmentant dimensions (${l}×${d}) et slots (${s.toLocaleString('en-US')}), la mémoire s’élargit : Niveau "${t}" (${p}%).`,
+    replyGuideStep4Title: 'Conscience de Soi et Récupération Hybride',
+    replyGuideStep4Desc: 'Fournit un rapport direct de son architecture lorsqu’il est interrogé sur son identité.',
+    replyGuideStep5TitleUnique: 'Évolution Autonome et Anti-Répétition',
+    replyGuideStep5DescUnique: 'Repère les questions faibles et renforce les slots contextuels en pénalisant la répétition.',
+    replyGuideStep5TitleRepeat: (r) => `Raffinement Multi-Sens (${r}× variantes)`,
+    replyGuideStep5DescRepeat: (r) => `Sélectionne la variante contextuelle adéquate parmi ${r} copies pour une précision maximale.`,
+    replyGuideFooterTip: 'Astuce : Posez une question identique à l’entraînement et changez un mot pour observer les points.',
+
+    trainTitle: 'Atelier d’Entraînement (Poids Uniquement)',
+    trainSubtitle: 'Chaque ligne forme une unité d’apprentissage — l’entraînement crée et met à jour les poids',
+    trainClear: 'Vider',
+    trainReadyLines: (c) => `${c.toLocaleString('en-US')} lignes prêtes`,
+    trainLibraryTitle: (c) => `Bibliothèque d'Échantillons & Moteur de Recherche (${c.toLocaleString('en-US')} textes)`,
+    trainSearchPlaceholder: 'Rechercher des échantillons par mot-clé...',
+    trainInsertAll: (c) => `Insérer Tous les Échantillons (${c.toLocaleString('en-US')})`,
+    trainInsertPack: (c) => `Insérer Pack Projets (${c.toLocaleString('en-US')})`,
+    trainField: 'Domaine',
+    trainFromLine: 'De la ligne',
+    trainCount: 'Nombre',
+    trainAll: (tot) => `Tout (${tot})`,
+    trainInsertReplace: 'Insérer (Remplacer)',
+    trainInsertAppend: 'Ajouter au Présent',
+    trainCorpusLabel: 'Texte d’Entraînement (Le modèle est vierge — vous l’éduquez)',
+    trainCorpusPlaceholder: 'Collez votre texte d’entraînement ici ou insérez des lots depuis la bibliothèque...',
+    trainSlotsLabel: 'Slots de Poids par Mot',
+    trainSlotsDesc: 'Chaque mot possède ce nombre de slots — l’augmenter approfondit les connexions',
+    trainRoundsLabel: 'Tours d’Entraînement (Époques)',
+    trainRoundsDesc: '1 = Une seule passe · 3 = Consolider les raccourcis sans réinitialiser',
+    trainRepetitionTitle: 'Politique de Répétition et Multi-Sens',
+    trainRepetitionCurrentUnique: 'Actuel : Mot unique dans le dictionnaire (1/mot)',
+    trainRepetitionCurrentRepeat: (maxR) => `Actuel : Répétition autorisée (jusqu’à ${maxR} copies/mot)`,
+    trainSingleWordTitle: 'Mot Unique (Mise à jour des poids seuls)',
+    trainSingleWordDesc: 'Enregistre le mot une seule fois et ajuste les slots contextuels sans répétition',
+    trainAllowRepeatTitle: 'Autoriser la Répétition (Multi-Sens)',
+    trainAllowRepeatDesc: 'Crée des copies contextuelles lorsque le sens diffère, pondérant le sens adéquat',
+    trainRepeatSizeLabel: 'Volume de Répétition Autorisé par Mot (2 – 50)',
+    trainQuickRepeatValues: 'Valeurs rapides de répétition',
+    trainStrictUniqueNote: 'Mode Strict : Le mot reste unique, renforçant les slots contextuels et pénalisant la répétition.',
+    trainStartBtn: 'Démarrer l’Entraînement selon Slots et Tours',
+    trainTrainingActiveBtn: 'Entraînement en cours...',
+    trainStopBtn: 'Arrêter l’Entraînement',
+    trainRoundOf: (cur, tot, s) => `Tour ${cur} sur ${tot} · ${s.toLocaleString('en-US')} slots/mot`,
+    trainStepsCount: (done, tot) => `${done.toLocaleString('en-US')} / ${tot.toLocaleString('en-US')} étapes`,
+    trainSingleRoundPreset: '1 Tour',
+    trainMultiRoundPreset: (r) => `${r} Tours`,
+    trainSlotsFooter: (s) => `Slots par mot : ${s.toLocaleString('en-US')}`,
+    trainRoundsFooter: (r) => `Tours actuels : ${r}`,
+    trainEditDimensions: 'Modifier Dimensions Réseau',
+
+    trainingGuideTitle: 'Comment Fonctionne l’Entraînement par Poids Seuls',
+    trainingGuideSubtitle: 'Étapes de traitement des tokens et mise à jour des matrices neurales',
+    trainingGuideStep1Title: 'Découpage des Lignes en Unités d’Apprentissage',
+    trainingGuideStep1Desc: 'Les lignes courtes (<3 car.) sont ignorées. Le point d’interrogation sépare questions et réponses.',
+    trainingGuideStep2Title: 'Mise à Jour des Transitions et Poids d’Exemple',
+    trainingGuideStep2Desc: 'Les paires identiques répétées augmentent le poids de l’exemple de +1 sans duplication.',
+    trainingGuideStep3TitleUnique: 'Adaptation Automatique des Slots sans Répétition',
+    trainingGuideStep3DescUnique: (s) => `Le mot ne se répète jamais ; les apparitions successives ajustent dynamiquement ses slots (${s.toLocaleString('en-US')}).`,
+    trainingGuideStep3TitleRepeat: (r) => `Désambiguïsation Multi-Sens jusqu'à ${r} variantes`,
+    trainingGuideStep3DescRepeat: (r, s) => `Des contextes différents créent des variantes distinctes (${r} copies de ${s.toLocaleString('en-US')} slots).`,
+    trainingGuideStep4Title: (l, h) => `Construction de ${l} Couches avec ${h} Têtes et Racines`,
+    trainingGuideStep4Desc: (l, h, d, hd, b, ctx) => `Débute à vide (0 poids), construisant ${l} couches (${d}×${hd}) avec RMSNorm, SiLU, ${b} racines et fenêtre de ${ctx}.`,
+    trainingGuideStep5Title: (l) => `Rétropropagation Complète et AdamW dans Web Worker`,
+    trainingGuideStep5Desc: (l) => `Exécute une rétropropagation complète sur les ${l} couches avec AdamW dans un Web Worker sans bloquer l’UI.`,
+    trainingGuideFooterTip: 'Astuce : Entraînez questions et réponses pour 1 tour, puis répétez 3 ou 30 tours pour observer la baisse du Loss.',
+
+    selfEvoTitle: 'Conscience de Soi et Évolution Automatique des Compétences',
+    selfEvoSubtitle: 'Moteur d’auto-évolution surveillant les lacunes de connaissances et s’améliorant en direct',
+    selfEvoStatusActive: 'Évolution Automatique Active',
+    selfEvoStatusPaused: 'Évolution Automatique en Pause',
+    selfEvoToggleActive: 'Mettre en Pause l’Évolution',
+    selfEvoToggleInactive: 'Activer l’Évolution Automatique',
+    selfEvoRunCycle: 'Lancer un Cycle d’Évolution',
+    selfEvoAskSelf: 'Demander au Modèle : Qui es-tu ?',
+    selfEvoGapsTitle: 'Lacunes d’Apprentissage Détectées sur Questions sans Réponse',
+    selfEvoStageGap: 'Enseigner dans l’Atelier',
+    selfEvoNoGaps: 'Aucune lacune détectée pour l’instant — le modèle répond avec confiance ou n’a pas encore été sollicité.',
+    selfEvoMetricsLearned: 'Exemples Appris Vérifiés',
+    selfEvoMetricsWeak: 'Lacunes Nécessitant Entraînement',
+    selfEvoMetricsEvolved: 'Cycles d’Évolution Complétés',
+
+    inspectorTitle: 'État de l’Architecture et Exemples Appris',
+    inspectorTabArch: 'Spécifications',
+    inspectorTabExamples: (c) => `Exemples (${c})`,
+    inspectorVocab: 'Vocabulaire',
+    inspectorRepeatPolicy: 'Politique de Répétition',
+    inspectorSlots: 'Slots de Poids par Entrée',
+    inspectorActiveWeights: 'Poids Actifs Ajustés',
+    inspectorSharedWeights: 'Poids Partagés Transformer',
+    inspectorTotalWeights: 'Slots Totaux de Poids',
+    inspectorDimensions: 'Dimensions Transformer',
+    inspectorTrainSteps: 'Étapes d’Entraînement',
+    inspectorTransitions: 'Exemples / Transitions',
+    inspectorExportZip: 'Exporter Modèle (ZIP)',
+    inspectorImport: 'Importer Modèle (.json / .zip)',
+    inspectorReset: 'Réinitialiser — Vierge',
+    inspectorConfirmReset: 'Confirmer la Réinitialisation ?',
+    inspectorYesReset: 'Oui, réinitialiser',
+    inspectorLogsTitle: 'Journal d’Entraînement et Inférence',
+    inspectorClearLogs: 'Effacer Journal',
+    inspectorLogsEmpty: 'Le journal est vide',
+    inspectorNoExamples: 'Aucun exemple appris pour l’instant — commencez l’entraînement pour afficher les données ici.',
+    inspectorTableQuestion: 'Question / Entrée',
+    inspectorTableAnswer: 'Réponse Apprise',
+    inspectorTableWeight: 'Poids',
+    inspectorLawUnique: 'Règle Générative Stricte : Le vocabulaire reste unique, tirant les réponses des slots sans répéter.',
+    inspectorLawRepeat: (maxR) => `Autorise jusqu’à ${maxR} variantes contextuelles pour générer des réponses fidèles.`,
+
+    canvasTitle: 'Carte du Réseau Neural et Flux d’Attention en Direct',
+    canvasSubtitle: 'Visualisation interactive des calculs d’attention multi-têtes, plongements et activations SiLU',
+    canvasPulseBtn: 'Impulsion d’Inférence Test',
+    canvasExportBlueprint: 'Exporter Plan (JSON)',
+    canvasApplyArch: 'Appliquer Dimensions',
+    canvasLayersLabel: 'Couches Transformer',
+    canvasHeadsLabel: 'Têtes d’Attention',
+    canvasDimLabel: 'Dimension (Dim)',
+    canvasContextLabel: 'Fenêtre Contexte',
+    canvasSubwordLabel: 'Racines Sous-lexicales',
   },
+
   zh: {
     appName: '超级人工智能企业平台',
+    appTitleBanner: '仅靠权重调整构建的完整神经架构',
+    appSubtitle: (l, h, d, hd) => `本地神经引擎 · ${l} 层 × ${h} 头 · 维度 ${d}×${hd} · AdamW + Web Worker`,
+    appLawUnique: (s) => `当前运行准则：词汇表单一词条（不重复），每个词动态分配 ${s.toLocaleString('en-US')} 个权重槽并保留既往权重。`,
+    appLawRepeat: (r, s) => `当前运行准则：允许每个词最多生成 ${r} 个上下文变体（每个变体 ${s.toLocaleString('en-US')} 槽）以精确分离歧义并提高回答质量。`,
+    appBackpropDesc: (l, b) => `模型通过跨越 ${l} 个多头层的全反向传播（RMSNorm + SiLU + AdamW + ${b} 词根）进行训练，逐词生成神经回答。`,
+
     enterpriseBanner: '面向企业与商业的超级人工智能解决方案',
     enterpriseTitle: '超级人工智能企业平台',
     enterpriseDesc: '专为需要绝对数据隐私、零外部云依赖以及仅权重Transformer训练的企业打造的超高速本地神经引擎。',
@@ -368,6 +1235,10 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     contactFounder: '联系创始人兼工程师：',
     contactConsulting: '提供企业人工智能咨询与模型开发服务',
     contactButton: '立即联系我们',
+    b2bPartnership: '洽谈商业合作及在您的企业中部署超级人工智能：',
+    b2bExpertiseAdamW: '在深度学习与AdamW优化算法领域拥有丰富经验',
+    b2bExpertisePrivacy: '为大型企业设计100%绝对数据隔离的私有化架构',
+
     navEnterprise: '企业专区',
     navMetrics: '度量指标',
     navCanvas: '神经画布',
@@ -375,6 +1246,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     navTraining: '训练工坊',
     exportModel: '导出模型',
     exporting: '导出中...',
+
     profilesTitle: '按模型类型的自动配置选项',
     profilesDesc: '选择模型类型即可在浏览器中立即自动调整维度、权重槽、训练轮次以及重复与生成策略',
     activeProfile: '当前活动自动配置',
@@ -414,9 +1286,174 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     certViewButton: '查看我签发的官方证书与印章',
     certPrint: '打印 / 保存官方证书',
     certClose: '关闭',
+
+    metricVocab: '已学词汇量',
+    metricWeights: '总权重槽数',
+    metricLoss: '损失率 (Loss)',
+    metricMemory: '对话记忆',
+    metricEmpty: '空（训练时自动构建）',
+    metricSteps: '步',
+    metricMessages: '条消息',
+    metricCurveTitle: '训练损失最小化曲线（最近120步）',
+    metricCurveEmpty: '当前模型为空 — 开始训练后将立即显示损失曲线',
+    metricUniqueSub: (ex, tr) => `${ex.toLocaleString('en-US')} 个样本 · ${tr.toLocaleString('en-US')} 个转移`,
+    metricRepeatSub: (base, vars, ex) => `${base.toLocaleString('en-US')} 基础词 + ${vars.toLocaleString('en-US')} 变体 · ${ex.toLocaleString('en-US')} 样本`,
+
+    chatTitle: '神经对话与推理',
+    chatSubtitle: '基于权重矩阵与转移链逐词生成回答',
+    chatModeAdaptive: '自适应混合生成',
+    chatModeGreedy: '贪婪最高概率（确定性）',
+    chatModeSample: '探索性自由采样',
+    chatPersonaLabel: '模型角色与设定 (Persona)',
+    chatPersonaPlaceholder: '在此输入模型的人设和回复风格指令...',
+    chatEmptyNotice: '尚无消息 — 向模型提问，它将完全依据训练权重作答。',
+    chatThinkingLabel: '内部神经推理路径：',
+    chatInputPlaceholder: '在此输入您的问题或提示...（按 Enter 发送）',
+    chatSend: '发送',
+    chatThinking: '正在推理...',
+    chatClear: '清空记忆',
+    chatConfidence: '置信度',
+    chatStrategy: '策略',
+    chatStrategyNeural: '自由神经生成',
+    chatStrategyEvolved: '进化混合推理',
+    chatStrategySelfAware: '实时自我认知',
+    chatStrategyMatch: '权重精准匹配',
+
+    replyGuideTitle: '模型如何思考与回答',
+    replyGuideSubtitle: '探究从权重和转移矩阵中提取词符的真实神经机制',
+    replyGuideStep1Title: '融合对话记忆与子词词根',
+    replyGuideStep1Desc: (ctx, bk) => `在 ${ctx} 词窗口内融合最新对话，并将生词切分为 ${bk} 个词根以解析形态与前缀。`,
+    replyGuideStep2Title: (l) => `第 ${l} 层注意力神经推理`,
+    replyGuideStep2Desc: (l, h) => `上下文经由 ${l} 层注意力（${h} 头）计算出关键显著词符。`,
+    replyGuideStep3Title: '随网络维度与槽数自主演进',
+    replyGuideStep3Desc: (l, d, s, t, p) => `网络维度 (${l}×${d}) 及权重槽 (${s.toLocaleString('en-US')}) 越大，推理能力越强：当前级别「${t}」(${p}%)。`,
+    replyGuideStep4Title: '自我认知与混合检索',
+    replyGuideStep4Desc: '被问及身份时会直接报告自身网络规格，匹配已学样本时融合权重与对数几率。',
+    replyGuideStep5TitleUnique: '自动进化与防重复机制',
+    replyGuideStep5DescUnique: '将低置信度问题捕获为学习缺口，增强上下文槽权重同时严厉惩罚复读。',
+    replyGuideStep5TitleRepeat: (r) => `多义词上下文精细化（${r}倍变体）`,
+    replyGuideStep5DescRepeat: (r) => `在 ${r} 个候选副本中精确挑选贴合当前语境的变体以消解歧义。`,
+    replyGuideFooterTip: '实验提示：使用与训练完全一致的句式提问，随后仅替换一个词观察分值变化。',
+
+    trainTitle: '训练工坊（仅权重）',
+    trainSubtitle: '每一行构成一个独立的学习单元 — 训练完全通过创建和更新词槽权重完成',
+    trainClear: '清空文本',
+    trainReadyLines: (c) => `${c.toLocaleString('en-US')} 行已就绪`,
+    trainLibraryTitle: (c) => `训练样本库与搜索引擎（${c.toLocaleString('en-US')} 篇文本）`,
+    trainSearchPlaceholder: '按关键词或短语搜索训练样本...',
+    trainInsertAll: (c) => `导入全部样本（${c.toLocaleString('en-US')}）`,
+    trainInsertPack: (c) => `导入项目架构包（${c.toLocaleString('en-US')}）`,
+    trainField: '领域类别',
+    trainFromLine: '起始行',
+    trainCount: '数量',
+    trainAll: (tot) => `全部（${tot}）`,
+    trainInsertReplace: '作为替换插入',
+    trainInsertAppend: '追加到当前',
+    trainCorpusLabel: '训练文本（模型初始完全空白 — 由您来传授或从样本库导入）',
+    trainCorpusPlaceholder: '在此粘贴您的训练语料，或从上方样本库批量导入...',
+    trainSlotsLabel: '每个词的权重槽数量',
+    trainSlotsDesc: '每个词专享该数量的权重槽 — 增加槽数可大幅深化关联深度',
+    trainRoundsLabel: '训练轮次 (Rounds)',
+    trainRoundsDesc: '1 = 单次遍历 · 3 = 巩固捷径且不清空既往成果',
+    trainRepetitionTitle: '词表重复与多义词策略',
+    trainRepetitionCurrentUnique: '当前：单一词条（1次/词）',
+    trainRepetitionCurrentRepeat: (maxR) => `当前：允许重复（最多 ${maxR} 个变体/词）`,
+    trainSingleWordTitle: '单一词条（仅更新权重）',
+    trainSingleWordDesc: '词典中仅保存一次，更新上下文权重槽并严厉抑制重复回答',
+    trainAllowRepeatTitle: '允许单词重复（多义词消歧）',
+    trainAllowRepeatDesc: '语境不同时创建上下文副本，在回答时自动加权最匹配的词义',
+    trainRepeatSizeLabel: '每个词允许的重复变体数量 (2 – 50)',
+    trainQuickRepeatValues: '快捷变体数量预设',
+    trainStrictUniqueNote: '严格模式：词典中词条保持唯一，强化上下文槽权重并严格防止复读。',
+    trainStartBtn: '根据设定的槽数与轮次开始训练',
+    trainTrainingActiveBtn: '正在训练中...',
+    trainStopBtn: '停止训练',
+    trainRoundOf: (cur, tot, s) => `第 ${cur} / ${tot} 轮 · ${s.toLocaleString('en-US')} 槽/词`,
+    trainStepsCount: (done, tot) => `${done.toLocaleString('en-US')} / ${tot.toLocaleString('en-US')} 步`,
+    trainSingleRoundPreset: '1 轮',
+    trainMultiRoundPreset: (r) => `${r} 轮`,
+    trainSlotsFooter: (s) => `每词权重槽：${s.toLocaleString('en-US')}`,
+    trainRoundsFooter: (r) => `当前轮次：${r}`,
+    trainEditDimensions: '修改网络架构维度',
+
+    trainingGuideTitle: '仅权重训练的工作原理',
+    trainingGuideSubtitle: '引擎内部词符处理流程与神经矩阵迭代步骤',
+    trainingGuideStep1Title: '将每行拆分为学习单元',
+    trainingGuideStep1Desc: '自动过滤小于3个字符的短行；问号将句子切分为问答对。',
+    trainingGuideStep2Title: '更新转移链与样本权重',
+    trainingGuideStep2Desc: '重复出现的相同问答对不会新建副本，而是将样本权重 +1。',
+    trainingGuideStep3TitleUnique: '自动槽适应（不产生词条重复）',
+    trainingGuideStep3DescUnique: (s) => `词条在词典中始终唯一；再次出现时动态更新分配的 ${s.toLocaleString('en-US')} 个权重槽。`,
+    trainingGuideStep3TitleRepeat: (r) => `多义词上下文消歧（多达 ${r} 个副本）`,
+    trainingGuideStep3DescRepeat: (r, s) => `语境相异时建立独立的变体副本（最多 ${r} 个，每个分配 ${s.toLocaleString('en-US')} 槽）。`,
+    trainingGuideStep4Title: (l, h) => `构建包含 ${l} 层与 ${h} 头的网络及词根表`,
+    trainingGuideStep4Desc: (l, h, d, hd, b, ctx) => `初始化为0，构建 ${l} 层注意力网络（${d}×${hd}），配置 RMSNorm、SiLU、${b} 词根及 ${ctx} 上下文。`,
+    trainingGuideStep5Title: (l) => `在 Web Worker 中执行全反向传播与 AdamW`,
+    trainingGuideStep5Desc: (l) => `通过 Web Worker 在独立的后台线程中执行全部 ${l} 层的 AdamW 反向传播，界面丝滑不卡顿。`,
+    trainingGuideFooterTip: '实验建议：先针对问答语料训练1轮，再重复3或30轮观察损失率的下降。',
+
+    selfEvoTitle: '自我认知与技能自主进化',
+    selfEvoSubtitle: '自主进化引擎持续监测知识缺口，并依据实时对话与活跃权重自主精进',
+    selfEvoStatusActive: '自主进化已激活',
+    selfEvoStatusPaused: '自主进化已暂停',
+    selfEvoToggleActive: '暂停自主进化',
+    selfEvoToggleInactive: '激活自主进化',
+    selfEvoRunCycle: '立即运行一次进化周期',
+    selfEvoAskSelf: '向模型提问：你是谁？',
+    selfEvoGapsTitle: '从未回答问题中捕获的学习缺口',
+    selfEvoStageGap: '导入工坊进行训练',
+    selfEvoNoGaps: '当前未检测到学习缺口 — 模型回答置信度充足或尚未进行提问。',
+    selfEvoMetricsLearned: '已验证学习样本',
+    selfEvoMetricsWeak: '待训练缺口数',
+    selfEvoMetricsEvolved: '已完成进化周期',
+
+    inspectorTitle: '架构规格状态与已学样本',
+    inspectorTabArch: '架构规格',
+    inspectorTabExamples: (c) => `样本列表 (${c})`,
+    inspectorVocab: '词汇量',
+    inspectorRepeatPolicy: '词表重复策略',
+    inspectorSlots: '每词项权重槽',
+    inspectorActiveWeights: '活跃调整权重',
+    inspectorSharedWeights: 'Transformer 共享权重',
+    inspectorTotalWeights: '总权重槽数',
+    inspectorDimensions: 'Transformer 维度',
+    inspectorTrainSteps: '训练步数 / 语境更新',
+    inspectorTransitions: '样本数 / 转移数',
+    inspectorExportZip: '导出模型 (ZIP)',
+    inspectorImport: '导入模型 (.json / .zip)',
+    inspectorReset: '重置 — 恢复空白',
+    inspectorConfirmReset: '确认要清空重置吗？',
+    inspectorYesReset: '确认重置',
+    inspectorLogsTitle: '训练与推理实时日志',
+    inspectorClearLogs: '清空日志',
+    inspectorLogsEmpty: '日志为空',
+    inspectorNoExamples: '暂无已学样本 — 开始训练后将在此显示权重与样本。',
+    inspectorTableQuestion: '输入 / 提问',
+    inspectorTableAnswer: '习得的回答',
+    inspectorTableWeight: '权重',
+    inspectorLawUnique: '严格生成准则：词典中词汇保持唯一，严格通过语境槽提取回答并强力杜绝复读。',
+    inspectorLawRepeat: (maxR) => `允许每个词最多生成 ${maxR} 个上下文副本，并在生成时精准融合最贴合语境的预测。`,
+
+    canvasTitle: '实时神经网络图谱与注意力流',
+    canvasSubtitle: '交互式呈现多头注意力计算、词嵌入以及各层 SiLU 激活态',
+    canvasPulseBtn: '触发测试推理脉冲',
+    canvasExportBlueprint: '导出架构蓝图 (JSON)',
+    canvasApplyArch: '应用架构维度',
+    canvasLayersLabel: 'Transformer 层数',
+    canvasHeadsLabel: '注意力头数',
+    canvasDimLabel: '嵌入维度 (Dim)',
+    canvasContextLabel: '上下文窗口',
+    canvasSubwordLabel: '子词词根数',
   },
+
   de: {
     appName: 'Super AI Enterprise Plattform',
+    appTitleBanner: 'Vollständige neuronale Architektur durch reines Gewichtstraining',
+    appSubtitle: (l, h, d, hd) => `Lokale Engine · ${l} Schichten × ${h} Köpfe · Dim ${d}×${hd} · AdamW + Web Worker`,
+    appLawUnique: (s) => `Aktuelle Regel: Einmaliger Vokabulareintrag (keine Wiederholung), jeweils dynamisch ${s.toLocaleString('en-US')} Slots zugeordnet.`,
+    appLawRepeat: (r, s) => `Aktuelle Regel: Bis zu ${r} Kontextvarianten pro Wort (${s.toLocaleString('en-US')} Slots jeweils) zur präzisen Bedeutungsunterscheidung.`,
+    appBackpropDesc: (l, b) => `Trainiert über volle Backpropagation durch ${l} Multi-Head-Schichten (RMSNorm + SiLU + AdamW + ${b} Wortstämme).`,
+
     enterpriseBanner: 'Super AI Lösungen für Unternehmen & Branchen',
     enterpriseTitle: 'Super AI Enterprise Plattform',
     enterpriseDesc: 'Eine ultraschnelle lokale neuronale Engine für Unternehmen, die absolute Datensouveränität, Null-Cloud-Abhängigkeit und gewichtsbasiertes Transformer-Training erfordern.',
@@ -435,6 +1472,10 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     contactFounder: 'Kontakt zum Gründer:',
     contactConsulting: 'Verfügbar für Enterprise-KI-Beratung',
     contactButton: 'Kontaktieren Sie uns',
+    b2bPartnership: 'Für Partnerschaften und unternehmensweite KI-Integration:',
+    b2bExpertiseAdamW: 'Umfassende Expertise in Deep Learning und AdamW-Optimierung',
+    b2bExpertisePrivacy: 'Design von isolierten, datenschutzkonformen Unternehmensarchitekturen',
+
     navEnterprise: 'Unternehmen',
     navMetrics: 'Metriken',
     navCanvas: 'Neuronale Canvas',
@@ -442,6 +1483,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     navTraining: 'Training',
     exportModel: 'Modell exportieren',
     exporting: 'Exportiere...',
+
     profilesTitle: 'Automatische Konfigurationsprofile',
     profilesDesc: 'Wählen Sie einen Modelltyp für sofortige Anpassung von Dimensionen und Gewichten',
     activeProfile: 'Aktives Profil',
@@ -481,9 +1523,174 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     certViewButton: 'Mein offizielles Zertifikat & Siegel ansehen',
     certPrint: 'Zertifikat drucken / speichern',
     certClose: 'Schließen',
+
+    metricVocab: 'Gelerntes Vokabular',
+    metricWeights: 'Gesamte Gewichte & Slots',
+    metricLoss: 'Verlustrate (Loss)',
+    metricMemory: 'Chat-Gedächtnis',
+    metricEmpty: 'Leer (Wird beim Training erstellt)',
+    metricSteps: 'Schritte',
+    metricMessages: 'Nachrichten',
+    metricCurveTitle: 'Verlust-Minimierungskurve (Letzte 120 Schritte)',
+    metricCurveEmpty: 'Modell ist leer — Kurve erscheint mit Trainingsbeginn',
+    metricUniqueSub: (ex, tr) => `${ex.toLocaleString('en-US')} Beispiele · ${tr.toLocaleString('en-US')} Übergänge`,
+    metricRepeatSub: (base, vars, ex) => `${base.toLocaleString('en-US')} Basis + ${vars.toLocaleString('en-US')} Varianten · ${ex.toLocaleString('en-US')} Beispiele`,
+
+    chatTitle: 'Chat & Neuronales Denken',
+    chatSubtitle: 'Generiert Antworten Wort für Wort aus Gewichten und Übergängen',
+    chatModeAdaptive: 'Adaptive hybride Generierung',
+    chatModeGreedy: 'Höchste Wahrscheinlichkeit (Greedy)',
+    chatModeSample: 'Freies exploratives Sampling',
+    chatPersonaLabel: 'Modell-Persona & Anweisungen',
+    chatPersonaPlaceholder: 'Persona- und Stilrichtlinien hier eingeben...',
+    chatEmptyNotice: 'Noch keine Nachrichten — stellen Sie eine Frage und das Modell antwortet rein aus den trainierten Gewichten.',
+    chatThinkingLabel: 'Interner neuronaler Denkpfad:',
+    chatInputPlaceholder: 'Ihre Nachricht hier eingeben... (Enter zum Senden)',
+    chatSend: 'Senden',
+    chatThinking: 'Denkt nach...',
+    chatClear: 'Gedächtnis leeren',
+    chatConfidence: 'Konfidenz',
+    chatStrategy: 'Strategie',
+    chatStrategyNeural: 'Neuronale Generierung',
+    chatStrategyEvolved: 'Evolvierter hybrider Schluss',
+    chatStrategySelfAware: 'Live-Selbstwahrnehmung',
+    chatStrategyMatch: 'Gewichtsabgleich',
+
+    replyGuideTitle: 'Wie das Modell Denkt und Antwortet',
+    replyGuideSubtitle: 'Reale Mechanismen der Tokenextraktion aus Gewichten und Übergangsmatrizen',
+    replyGuideStep1Title: 'Fusion von Gedächtnis und Wortstämmen',
+    replyGuideStep1Desc: (ctx, bk) => `Kombiniert aktuelle Dialoge im ${ctx}-Wort-Fenster und zerlegt Wörter in ${bk} morphologische Stämme.`,
+    replyGuideStep2Title: (l) => `Neuronale Inferenz aus Schicht ${l} Aufmerksamkeit`,
+    replyGuideStep2Desc: (l, h) => `Leitet Kontext durch ${l} Aufmerksamkeits-Schichten mit ${h} Köpfen.`,
+    replyGuideStep3Title: 'Automatische Skalierung nach Dimensionen und Slots',
+    replyGuideStep3Desc: (l, d, s, t, p) => `Mit wachsenden Dimensionen (${l}×${d}) und Slots (${s.toLocaleString('en-US')}) steigt die Denkfähigkeit: Stufe "${t}" (${p}%).`,
+    replyGuideStep4Title: 'Selbstwahrnehmung und hybrider Abruf',
+    replyGuideStep4Desc: 'Gibt Live-Spezifikationen seiner Architektur aus, wenn nach seiner Identität gefragt wird.',
+    replyGuideStep5TitleUnique: 'Autonome Evolution und Wiederholungsvermeidung',
+    replyGuideStep5DescUnique: 'Erkennt schwache Antworten als Wissenslücken und stärkt Kontextslots ohne Wortwiederholung.',
+    replyGuideStep5TitleRepeat: (r) => `Multisinn-Verfeinerung (${r}× Varianten)`,
+    replyGuideStep5DescRepeat: (r) => `Wählt die passende Kontextvariante unter ${r} Kopien für maximale Genauigkeit.`,
+    replyGuideFooterTip: 'Tipp: Stellen Sie eine Frage exakt wie im Training und ändern Sie nur ein Wort.',
+
+    trainTitle: 'Trainingsstudio (Nur Gewichte)',
+    trainSubtitle: 'Jede Zeile bildet eine Lerneinheit — Training erstellt und aktualisiert Wortgewichte',
+    trainClear: 'Leeren',
+    trainReadyLines: (c) => `${c.toLocaleString('en-US')} Zeilen bereit`,
+    trainLibraryTitle: (c) => `Beispielbibliothek & Suchmaschine (${c.toLocaleString('en-US')} Texte)`,
+    trainSearchPlaceholder: 'Trainingsbeispiele nach Begriffen durchsuchen...',
+    trainInsertAll: (c) => `Alle Beispiele einfügen (${c.toLocaleString('en-US')})`,
+    trainInsertPack: (c) => `Projektpaket einfügen (${c.toLocaleString('en-US')})`,
+    trainField: 'Kategorie',
+    trainFromLine: 'Ab Zeile',
+    trainCount: 'Anzahl',
+    trainAll: (tot) => `Alle (${tot})`,
+    trainInsertReplace: 'Als Ersatz einfügen',
+    trainInsertAppend: 'Zu aktuellem hinzufügen',
+    trainCorpusLabel: 'Trainingstext (Modell ist unbeschrieben — Sie trainieren es)',
+    trainCorpusPlaceholder: 'Fügen Sie Ihren Trainingstext hier ein oder wählen Sie Beispiele oben...',
+    trainSlotsLabel: 'Gewichtsslots pro Wort',
+    trainSlotsDesc: 'Jedes Wort besitzt diese Anzahl Slots — höhere Werte vertiefen Kontextverbindungen',
+    trainRoundsLabel: 'Trainingsrunden (Epochen)',
+    trainRoundsDesc: '1 = Einmaliger Durchlauf · 3 = Festigung ohne Zurücksetzen',
+    trainRepetitionTitle: 'Wiederholungs- und Mehrfachbedeutungspolice',
+    trainRepetitionCurrentUnique: 'Aktuell: Einzigartiges Wort im Wörterbuch (1/Wort)',
+    trainRepetitionCurrentRepeat: (maxR) => `Aktuell: Wiederholung erlaubt (bis zu ${maxR} Kopien/Wort)`,
+    trainSingleWordTitle: 'Einzigartiges Wort (Nur Gewichte aktualisieren)',
+    trainSingleWordDesc: 'Speichert Wort einmalig und passt Kontextslots ohne Wiederholung an',
+    trainAllowRepeatTitle: 'Wortwiederholung erlauben (Mehrfachbedeutung)',
+    trainAllowRepeatDesc: 'Erstellt Kontextkopien bei Bedeutungsunterschieden und gewichtet den passenden Sinn',
+    trainRepeatSizeLabel: 'Erlaubtes Wiederholungsvolumen pro Wort (2 – 50)',
+    trainQuickRepeatValues: 'Schnellauswahl für Wiederholungsvolumen',
+    trainStrictUniqueNote: 'Strikter Modus: Wort bleibt einzigartig im Wörterbuch; verstärkt Kontextslots und verhindert Repetition.',
+    trainStartBtn: 'Training mit konfigurierten Slots & Runden starten',
+    trainTrainingActiveBtn: 'Training läuft...',
+    trainStopBtn: 'Training stoppen',
+    trainRoundOf: (cur, tot, s) => `Runde ${cur} von ${tot} · ${s.toLocaleString('en-US')} Slots/Wort`,
+    trainStepsCount: (done, tot) => `${done.toLocaleString('en-US')} / ${tot.toLocaleString('en-US')} Schritte`,
+    trainSingleRoundPreset: '1 Runde',
+    trainMultiRoundPreset: (r) => `${r} Runden`,
+    trainSlotsFooter: (s) => `Slots pro Wort: ${s.toLocaleString('en-US')}`,
+    trainRoundsFooter: (r) => `Aktuelle Runden: ${r}`,
+    trainEditDimensions: 'Netzwerkdimensionen anpassen',
+
+    trainingGuideTitle: 'Wie das gewichtsbasierte Training funktioniert',
+    trainingGuideSubtitle: 'Token-Verarbeitung und neuronale Matrix-Updates in der Engine',
+    trainingGuideStep1Title: 'Zerlegung jeder Zeile in Lerneinheiten',
+    trainingGuideStep1Desc: 'Kurze Zeilen (<3 Zeichen) werden ignoriert. Fragezeichen trennen Frage und Antwort.',
+    trainingGuideStep2Title: 'Übergangs-Updates und Beispielgewichtung',
+    trainingGuideStep2Desc: 'Wiederholte identische Paare erhöhen das Gewicht um +1 ohne Duplikate.',
+    trainingGuideStep3TitleUnique: 'Automatische Slot-Anpassung ohne Duplikate',
+    trainingGuideStep3DescUnique: (s) => `Das Wort wird nie im Wörterbuch dupliziert; wiederholtes Auftreten passt dynamisch die ${s.toLocaleString('en-US')} Slots an.`,
+    trainingGuideStep3TitleRepeat: (r) => `Multisinn-Disambiguierung bis zu ${r} Varianten`,
+    trainingGuideStep3DescRepeat: (r, s) => `Unterschiedliche Kontexte erstellen eigenständige Varianten (${r} Kopien mit je ${s.toLocaleString('en-US')} Slots).`,
+    trainingGuideStep4Title: (l, h) => `Aufbau von ${l} Schichten mit ${h} Köpfen & Wortstämmen`,
+    trainingGuideStep4Desc: (l, h, d, hd, b, ctx) => `Startet bei 0, baut ${l} Schichten (${d}×${hd}) mit RMSNorm, SiLU, ${b} Stämmen und ${ctx} Kontext auf.`,
+    trainingGuideStep5Title: (l) => `Vollständige Backpropagation & AdamW im Web Worker`,
+    trainingGuideStep5Desc: (l) => `Führt vollständige Backpropagation durch alle ${l} Schichten mit AdamW im Web Worker ohne UI-Verzögerung aus.`,
+    trainingGuideFooterTip: 'Tipp: Trainieren Sie Frage-Antwort-Paare für 1 Runde, dann 3 oder 30 Runden zur Verlustsenkung.',
+
+    selfEvoTitle: 'Selbstwahrnehmung & Autonome Fähigkeitsevolution',
+    selfEvoSubtitle: 'Autonome Evolutions-Engine, die Wissenslücken überwacht und aus Live-Dialogen lernt',
+    selfEvoStatusActive: 'Autonome Evolution aktiv',
+    selfEvoStatusPaused: 'Autonome Evolution pausiert',
+    selfEvoToggleActive: 'Autonome Evolution pausieren',
+    selfEvoToggleInactive: 'Autonome Evolution aktivieren',
+    selfEvoRunCycle: 'Evolutionszyklus jetzt ausführen',
+    selfEvoAskSelf: 'Modell fragen: Wer bist du?',
+    selfEvoGapsTitle: 'Erkannte Wissenslücken aus unbeantworteten Fragen',
+    selfEvoStageGap: 'Im Studio trainieren',
+    selfEvoNoGaps: 'Aktuell keine Wissenslücken erkannt — das Modell antwortet sicher oder wurde noch nicht befragt.',
+    selfEvoMetricsLearned: 'Verifizierte gelernte Beispiele',
+    selfEvoMetricsWeak: 'Lücken mit Trainingsbedarf',
+    selfEvoMetricsEvolved: 'Abgeschlossene Evolutionszyklen',
+
+    inspectorTitle: 'Architekturstatus & Gelernte Beispiele',
+    inspectorTabArch: 'Spezifikationen',
+    inspectorTabExamples: (c) => `Beispiele (${c})`,
+    inspectorVocab: 'Vokabular',
+    inspectorRepeatPolicy: 'Wiederholungspolice',
+    inspectorSlots: 'Gewichtsslots pro Eintrag',
+    inspectorActiveWeights: 'Aktive angepasste Gewichte',
+    inspectorSharedWeights: 'Gemeinsame Transformer-Gewichte',
+    inspectorTotalWeights: 'Gesamte Gewichtsslots',
+    inspectorDimensions: 'Transformer-Dimensionen',
+    inspectorTrainSteps: 'Trainingsschritte',
+    inspectorTransitions: 'Beispiele / Übergänge',
+    inspectorExportZip: 'Modell exportieren (ZIP)',
+    inspectorImport: 'Modell importieren (.json / .zip)',
+    inspectorReset: 'Zurücksetzen — Auf Anfang',
+    inspectorConfirmReset: 'Zurücksetzen bestätigen?',
+    inspectorYesReset: 'Ja, zurücksetzen',
+    inspectorLogsTitle: 'Trainings- & Inferenzprotokoll',
+    inspectorClearLogs: 'Protokoll löschen',
+    inspectorLogsEmpty: 'Protokoll ist leer',
+    inspectorNoExamples: 'Noch keine Beispiele gelernt — starten Sie das Training, um Daten anzuzeigen.',
+    inspectorTableQuestion: 'Frage / Eingabe',
+    inspectorTableAnswer: 'Gelernte Antwort',
+    inspectorTableWeight: 'Gewicht',
+    inspectorLawUnique: 'Strikte Regel: Vokabular bleibt einzigartig; extrahiert Antworten aus Slots ohne Wortwiederholung.',
+    inspectorLawRepeat: (maxR) => `Erlaubt bis zu ${maxR} Kontextvarianten pro Wort zur präzisen Bedeutungsabbildung.`,
+
+    canvasTitle: 'Neuronale Netzwerkkarte & Live-Aufmerksamkeitsfluss',
+    canvasSubtitle: 'Interaktive Visualisierung von Multi-Head-Attention, Einbettungen und SiLU-Aktivierungen',
+    canvasPulseBtn: 'Test-Inferenz-Impuls auslösen',
+    canvasExportBlueprint: 'Architektur-Blueprint exportieren (JSON)',
+    canvasApplyArch: 'Dimensionen anwenden',
+    canvasLayersLabel: 'Transformer-Schichten',
+    canvasHeadsLabel: 'Aufmerksamkeitsköpfe',
+    canvasDimLabel: 'Dimension (Dim)',
+    canvasContextLabel: 'Kontextfenster',
+    canvasSubwordLabel: 'Wortstamm-Buckets',
   },
+
   ja: {
     appName: 'スーパーAIエンタープライズプラットフォーム',
+    appTitleBanner: '重み調整のみによって構築された完全なニューラルアーキテクチャ',
+    appSubtitle: (l, h, d, hd) => `完全ローカルニューラルエンジン · ${l} 層 × ${h} ヘッド · 次元 ${d}×${hd} · AdamW + Web Worker`,
+    appLawUnique: (s) => `現在の動作規則：語彙エントリは単一（重複なし）、単語ごとに ${s.toLocaleString('en-US')} 個の重みスロットを動的割り当て。`,
+    appLawRepeat: (r, s) => `現在の動作規則：文脈重複を最大 ${r} バリアントまで許可（各 ${s.toLocaleString('en-US')} スロット）し多義語を正確に分離。`,
+    appBackpropDesc: (l, b) => `モデルは ${l} 層のマルチヘッド（RMSNorm + SiLU + AdamW + ${b} 形態素語根）による完全誤差逆伝播で学習し、単語単位で回答を生成します。`,
+
     enterpriseBanner: '企業およびビジネス向けのスーパーAIソリューション',
     enterpriseTitle: 'スーパーAIエンタープライズプラットフォーム',
     enterpriseDesc: '絶対的なデータプライバシー、外部クラウド依存ゼロ、重みのみのTransformerトレーニングを必要とする企業向けの超高速ローカルニューラルエンジン。',
@@ -502,6 +1709,10 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     contactFounder: '創設者・エンジニアへの連絡:',
     contactConsulting: '企業向けAIコンサルティングおよびモデル開発を受付中',
     contactButton: '今すぐお問い合わせ',
+    b2bPartnership: 'ビジネスパートナーシップおよび貴社へのスーパーAI導入について：',
+    b2bExpertiseAdamW: 'ディープラーニングおよびAdamW最適化アルゴリズムにおける豊富な実績',
+    b2bExpertisePrivacy: '大企業向けの100%データ隔離プライベートアーキテクチャ設計',
+
     navEnterprise: '企業向け',
     navMetrics: 'メトリクス',
     navCanvas: 'ニューラルキャンバス',
@@ -509,6 +1720,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     navTraining: 'トレーニング',
     exportModel: 'モデルをエクスポート',
     exporting: 'エクスポート中...',
+
     profilesTitle: 'モデルタイプ別自動設定プロファイル',
     profilesDesc: 'モデルタイプを選択するだけで、ブラウザ内の次元、重みスロット、トレーニングラウンド、繰り返しポリシーが即座に自動調整されます',
     activeProfile: '有効な自動プロファイル',
@@ -548,5 +1760,163 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     certViewButton: '私が授与した公式認定証と印章を表示',
     certPrint: '認定証を印刷 / 保存',
     certClose: '閉じる',
+
+    metricVocab: '学習済み語彙数',
+    metricWeights: '総重みスロット数',
+    metricLoss: '損失率 (Loss)',
+    metricMemory: '対話メモリ',
+    metricEmpty: '空（トレーニング時に構築）',
+    metricSteps: 'ステップ',
+    metricMessages: '件の対話',
+    metricCurveTitle: 'トレーニング損失最小化曲線（直近120ステップ）',
+    metricCurveEmpty: '現在モデルは空です — トレーニング開始時に損失曲線が表示されます',
+    metricUniqueSub: (ex, tr) => `${ex.toLocaleString('en-US')} サンプル · ${tr.toLocaleString('en-US')} 遷移`,
+    metricRepeatSub: (base, vars, ex) => `${base.toLocaleString('en-US')} 基本語 + ${vars.toLocaleString('en-US')} バリアント · ${ex.toLocaleString('en-US')} サンプル`,
+
+    chatTitle: 'ニューラル対話と推論',
+    chatSubtitle: '重みと遷移チェーンからトークン単位で回答を生成',
+    chatModeAdaptive: '適応型ハイブリッド生成',
+    chatModeGreedy: '最高確率（貪欲法）',
+    chatModeSample: '自由探索サンプリング',
+    chatPersonaLabel: 'モデルのペルソナと応答方針',
+    chatPersonaPlaceholder: 'ペルソナと応答スタイルの指示をここに入力...',
+    chatEmptyNotice: 'メッセージはまだありません — モデルに質問すると、学習された重みから回答します。',
+    chatThinkingLabel: '内部ニューラル推論パス：',
+    chatInputPlaceholder: 'メッセージやプロンプトを入力...（Enterで送信）',
+    chatSend: '送信',
+    chatThinking: '推論中...',
+    chatClear: 'メモリ消去',
+    chatConfidence: '確信度',
+    chatStrategy: '戦略',
+    chatStrategyNeural: 'ニューラル自由生成',
+    chatStrategyEvolved: '進化型ハイブリッド推論',
+    chatStrategySelfAware: 'リアルタイム自己認識',
+    chatStrategyMatch: '重み完全一致',
+
+    replyGuideTitle: 'モデルの思考と回答メカニズム',
+    replyGuideSubtitle: '重みと遷移行列からトークンを抽出する実際の神経学的プロセス',
+    replyGuideStep1Title: '対話メモリと形態素語根の統合',
+    replyGuideStep1Desc: (ctx, bk) => `${ctx} 単語ウィンドウ内で直近の対話を結合し、未知語を ${bk} 個の語根に分解します。`,
+    replyGuideStep2Title: (l) => `第 ${l} 層アテンションからのニューラル推論`,
+    replyGuideStep2Desc: (l, h) => `${l} 層のアテンション（${h} ヘッド）を通じて文脈を処理し、主要トークンを抽出。`,
+    replyGuideStep3Title: 'ネットワーク次元とスロットによる自動拡張',
+    replyGuideStep3Desc: (l, d, s, t, p) => `次元 (${l}×${d}) とスロット (${s.toLocaleString('en-US')}) の拡大に伴い推論能力が自動進化：現在レベル "${t}" (${p}%)。`,
+    replyGuideStep4Title: '自己認識とハイブリッド検索',
+    replyGuideStep4Desc: '自身の身元について尋ねられた際には内部アーキテクチャのライブ仕様を回答。',
+    replyGuideStep5TitleUnique: '自律進化と反復防止',
+    replyGuideStep5DescUnique: '低確信度の質問を学習ギャップとして検出し、反復を厳格に抑制しながらスロットを強化。',
+    replyGuideStep5TitleRepeat: (r) => `多義語の文脈分離（${r}倍バリアント）`,
+    replyGuideStep5DescRepeat: (r) => `${r} 個の候補コピーから文脈に最も合致するバリアントを選択し、高い精度を実現。`,
+    replyGuideFooterTip: '実験ヒント：トレーニング時と同一の構文で質問し、1語だけ変更してスコアの変化を観察してください。',
+
+    trainTitle: 'トレーニングスタジオ（重みのみ）',
+    trainSubtitle: '各行が1つの学習ユニットを構成 — トレーニングは重みスロットの生成と更新のみで行われます',
+    trainClear: 'クリア',
+    trainReadyLines: (c) => `${c.toLocaleString('en-US')} 行が準備完了`,
+    trainLibraryTitle: (c) => `トレーニングサンプルライブラリと検索エンジン (${c.toLocaleString('en-US')} 件)`,
+    trainSearchPlaceholder: 'キーワードまたはフレーズでサンプルを検索...',
+    trainInsertAll: (c) => `全サンプルを挿入 (${c.toLocaleString('en-US')})`,
+    trainInsertPack: (c) => `プロジェクト設計パックを挿入 (${c.toLocaleString('en-US')})`,
+    trainField: '分野',
+    trainFromLine: '開始行',
+    trainCount: '件数',
+    trainAll: (tot) => `すべて (${tot})`,
+    trainInsertReplace: '置換して挿入',
+    trainInsertAppend: '現在に追加',
+    trainCorpusLabel: 'トレーニングテキスト（モデルは白紙 — あなたが教えるかライブラリから挿入）',
+    trainCorpusPlaceholder: 'ここにトレーニングテキストを貼り付けるか、上のライブラリから選択...',
+    trainSlotsLabel: '単語ごとの重みスロット数',
+    trainSlotsDesc: '各単語はこの数の重みスロットを保持します — 増やすことで結合の深さが自動的に向上',
+    trainRoundsLabel: 'トレーニングラウンド（エポック数）',
+    trainRoundsDesc: '1 = 1巡 · 3 = リセットなしで結合を強化',
+    trainRepetitionTitle: '語彙の繰り返しおよび多義語ポリシー',
+    trainRepetitionCurrentUnique: '現在：単一単語（1回/単語）',
+    trainRepetitionCurrentRepeat: (maxR) => `現在：繰り返し許可（最大 ${maxR} コピー/単語）`,
+    trainSingleWordTitle: '単一単語（重みのみ更新）',
+    trainSingleWordDesc: '辞書には1回のみ保存し、回答時の反復を防ぎながらコンテキストスロットを調整',
+    trainAllowRepeatTitle: '単語の繰り返しを許可（多義語分離）',
+    trainAllowRepeatDesc: '意味が異なる場合に文脈コピーを作成し、回答時に最適な意味を重み付け',
+    trainRepeatSizeLabel: '単語ごとに許可される繰り返し数 (2 – 50)',
+    trainQuickRepeatValues: '繰り返し数のクイックプリセット',
+    trainStrictUniqueNote: '厳格モード：単語は辞書内で常に一意に保たれ、文脈スロットを強化して回答の重複を厳しく防止。',
+    trainStartBtn: '設定されたスロットとラウンドでトレーニングを開始',
+    trainTrainingActiveBtn: 'トレーニング実行中...',
+    trainStopBtn: 'トレーニングを停止',
+    trainRoundOf: (cur, tot, s) => `ラウンド ${cur} / ${tot} · ${s.toLocaleString('en-US')} スロット/単語`,
+    trainStepsCount: (done, tot) => `${done.toLocaleString('en-US')} / ${tot.toLocaleString('en-US')} ステップ`,
+    trainSingleRoundPreset: '1 ラウンド',
+    trainMultiRoundPreset: (r) => `${r} ラウンド`,
+    trainSlotsFooter: (s) => `単語ごとのスロット数: ${s.toLocaleString('en-US')}`,
+    trainRoundsFooter: (r) => `現在のラウンド数: ${r}`,
+    trainEditDimensions: 'ネットワーク次元を調整',
+
+    trainingGuideTitle: '重みのみのトレーニングの仕組み',
+    trainingGuideSubtitle: 'エンジン内部におけるトークン処理パイプラインと神経行列の更新ステップ',
+    trainingGuideStep1Title: '各行を学習ユニットへ分解',
+    trainingGuideStep1Desc: '短い行（3文字未満）はスキップされます。「?」記号によって質問と回答に分割。',
+    trainingGuideStep2Title: '遷移とサンプル重みの更新',
+    trainingGuideStep2Desc: '同一のペアが繰り返された場合、重複作成せずサンプルの重みを +1 加算。',
+    trainingGuideStep3TitleUnique: '単語の重複なし自動スロット適応',
+    trainingGuideStep3DescUnique: (s) => `単語は辞書内で重複せず、再登場時に割り当てられた ${s.toLocaleString('en-US')} 個のスロットを動的に更新。`,
+    trainingGuideStep3TitleRepeat: (r) => `最大 ${r} バリアントまでの多義語分離`,
+    trainingGuideStep3DescRepeat: (r, s) => `文脈が異なる場合に独立したバリアント（最大 ${r} コピー、各 ${s.toLocaleString('en-US')} スロット）を生成。`,
+    trainingGuideStep4Title: (l, h) => `${l} 層・${h} ヘッドの構築と形態素語根`,
+    trainingGuideStep4Desc: (l, h, d, hd, b, ctx) => `初期値0から、RMSNorm、SiLU、${b} 語根、${ctx} 文脈を持つ ${l} 層（${d}×${hd}）を構築。`,
+    trainingGuideStep5Title: (l) => `Web Worker 内での完全逆伝播と AdamW`,
+    trainingGuideStep5Desc: (l) => `UIをブロックすることなく、Web Worker のバックグラウンドで全 ${l} 層にわたる AdamW 逆伝播を実行。`,
+    trainingGuideFooterTip: '実験ヒント：問答を1ラウンド学習後、3または30ラウンド繰り返して損失の減少を確認してください。',
+
+    selfEvoTitle: '自己認識とスキルの自律進化',
+    selfEvoSubtitle: '知識ギャップを監視し、リアルタイム対話とアクティブな重みから自律的に改善する進化エンジン',
+    selfEvoStatusActive: '自律進化が有効',
+    selfEvoStatusPaused: '自律進化が一時停止中',
+    selfEvoToggleActive: '自律進化を一時停止',
+    selfEvoToggleInactive: '自律進化を有効化',
+    selfEvoRunCycle: '今すぐ進化サイクルを実行',
+    selfEvoAskSelf: 'モデルに質問：あなたは誰ですか？',
+    selfEvoGapsTitle: '未回答の質問から検出された学習ギャップ',
+    selfEvoStageGap: 'スタジオで学習させる',
+    selfEvoNoGaps: '現在学習ギャップは検出されていません — モデルは高い確信度で回答しているか、まだ質問されていません。',
+    selfEvoMetricsLearned: '検証済み学習サンプル',
+    selfEvoMetricsWeak: '学習を要するギャップ数',
+    selfEvoMetricsEvolved: '完了した進化サイクル',
+
+    inspectorTitle: 'アーキテクチャステータスと学習済みサンプル',
+    inspectorTabArch: 'アーキテクチャ仕様',
+    inspectorTabExamples: (c) => `サンプル (${c})`,
+    inspectorVocab: '語彙数',
+    inspectorRepeatPolicy: '単語繰り返しポリシー',
+    inspectorSlots: 'エントリあたりの重みスロット',
+    inspectorActiveWeights: '調整済みアクティブ重み',
+    inspectorSharedWeights: 'Transformer 共有重み',
+    inspectorTotalWeights: '総重みスロット数',
+    inspectorDimensions: 'Transformer 次元',
+    inspectorTrainSteps: 'トレーニングステップ / 文脈更新',
+    inspectorTransitions: 'サンプル数 / 遷移数',
+    inspectorExportZip: 'モデルをエクスポート (ZIP)',
+    inspectorImport: 'モデルをインポート (.json / .zip)',
+    inspectorReset: 'リセット — 白紙に戻す',
+    inspectorConfirmReset: 'リセットを確定しますか？',
+    inspectorYesReset: 'はい、リセットします',
+    inspectorLogsTitle: 'トレーニングおよび推論ログ',
+    inspectorClearLogs: 'ログをクリア',
+    inspectorLogsEmpty: 'ログは空です',
+    inspectorNoExamples: '学習済みサンプルはまだありません — モデルのトレーニングを開始するとここにデータが表示されます。',
+    inspectorTableQuestion: '質問 / 入力',
+    inspectorTableAnswer: '学習済み回答',
+    inspectorTableWeight: '重み',
+    inspectorLawUnique: '厳格な生成規則：辞書内の語彙は一意を保ち、回答の反復を抑制しながら文脈スロットから抽出。',
+    inspectorLawRepeat: (maxR) => `単語ごとに最大 ${maxR} 個の文脈コピーを作成し、回答時に最も適切な予測をブレンドします。`,
+
+    canvasTitle: 'リアルタイムニューラルネットワーク図とアテンションフロー',
+    canvasSubtitle: 'マルチヘッドアテンション計算、単語埋め込み、各層のSiLU活性化のインタラクティブ可視化',
+    canvasPulseBtn: 'テスト推論パルスを発生',
+    canvasExportBlueprint: 'ブループリントをエクスポート (JSON)',
+    canvasApplyArch: 'アーキテクチャ次元を適用',
+    canvasLayersLabel: 'Transformer 層数',
+    canvasHeadsLabel: 'アテンションヘッド数',
+    canvasDimLabel: '埋め込み次元 (Dim)',
+    canvasContextLabel: 'コンテキスト長',
+    canvasSubwordLabel: '形態素語根バケット',
   },
 };

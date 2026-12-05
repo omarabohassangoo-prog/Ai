@@ -1,54 +1,67 @@
+import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import type { ModelSnapshot } from '../types/model';
 
 interface ReplyGuidePanelProps {
   snapshot: ModelSnapshot;
+  lang: AppLanguage;
 }
 
-export function ReplyGuidePanel({ snapshot }: ReplyGuidePanelProps) {
+export function ReplyGuidePanel({ snapshot, lang }: ReplyGuidePanelProps) {
+  const t = DICTIONARIES[lang] || DICTIONARIES.ar;
+  const isRtl = lang === 'ar';
+
   const steps = [
     {
       num: '01',
-      title: 'دمج ذاكرة المحادثة مع الجذور الصرفية',
-      desc: `يدمج المحرك آخر رسائل المحادثة مع سؤالك داخل نافذة ${snapshot.contextLength} كلمة، ويفكك الكلمات غير المرئية إلى جذور صرفية (${snapshot.subwordBuckets} جذر) حتى يفهم اللواحق والضمائر.`,
+      title: t.replyGuideStep1Title,
+      desc: t.replyGuideStep1Desc(snapshot.contextLength, snapshot.subwordBuckets),
     },
     {
       num: '02',
-      title: `الاستدلال العصبي من انتباه الطبقة ${snapshot.layersCount}`,
-      desc: `يمرر السياق عبر ${snapshot.layersCount} طبقات انتباه بـ ${snapshot.numHeads} رؤوس ويعرض لك في «مسار الاستدلال» أعلى الكلمات التي ركز عليها الانتباه وتوقعات طبقة الإخراج الحقيقية.`,
+      title: t.replyGuideStep2Title(snapshot.layersCount),
+      desc: t.replyGuideStep2Desc(snapshot.layersCount, snapshot.numHeads),
     },
     {
       num: '03',
-      title: 'تطور الرد تلقائياً حسب حجم الشبكة وخانات الوزن',
-      desc: `كلما زادت أبعاد الشبكة (${snapshot.layersCount}×${snapshot.dim}) وخانات الكلمة (${snapshot.perWordSlots.toLocaleString('en-US')} خانة)، اتسعت نافذة الذاكرة ومدى التوليد وترابطت مسارات التفكير تلقائياً: المستوى الحالي «${snapshot.replyCapacityTier}» (${snapshot.replyIntelligencePercent}%).`,
+      title: t.replyGuideStep3Title,
+      desc: t.replyGuideStep3Desc(
+        snapshot.layersCount,
+        snapshot.dim,
+        snapshot.perWordSlots,
+        snapshot.replyCapacityTier,
+        snapshot.replyIntelligencePercent
+      ),
     },
     {
       num: '04',
-      title: 'التعرّف الذاتي والاسترجاع الهجين الموثق',
-      desc: 'عند سؤاله عن ذاته يقدم تقريراً حياً من بنيته، وعند مطابقة مثال مدرب يجمع بين أوزان المثال وتوقعات المحول وربط السلاسل المتعلمة.',
+      title: t.replyGuideStep4Title,
+      desc: t.replyGuideStep4Desc,
     },
     {
       num: '05',
       title:
         snapshot.wordRepetitionMode === 'unique'
-          ? 'التطوير التلقائي ومنع التكرار للرد'
-          : `تحسين الرد عبر النسخ السياقية (${snapshot.maxRepeatsPerWord}×/كلمة)`,
+          ? t.replyGuideStep5TitleUnique
+          : t.replyGuideStep5TitleRepeat(snapshot.maxRepeatsPerWord),
       desc:
         snapshot.wordRepetitionMode === 'unique'
-          ? 'يرصد الأسئلة الضعيفة كفجوات تعلم، ويرفع وزن الخانات السياقية مع تشديد منع تكرار الكلمات دون زيادة حجم القاموس مع حفظ الأوزان السابقة.'
-          : `يختار المحرك نسخة الكلمة المطابقة لسياق السؤال من بين ${snapshot.maxRepeatsPerWord} نسخ متاحة، ويدمج احتمالاتها في طبقة الإخراج ليخرج الرد بصياغة عربية نظيفة ومطابقة للمعنى المقصود.`,
+          ? t.replyGuideStep5DescUnique
+          : t.replyGuideStep5DescRepeat(snapshot.maxRepeatsPerWord),
     },
   ];
+
   return (
     <aside
-      aria-label="شرح طريقة الرد والتفكير"
+      aria-label={t.replyGuideTitle}
       className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#111A2C]"
+      dir={isRtl ? 'rtl' : 'ltr'}
     >
       <div className="border-b border-slate-800 px-5 py-4">
         <h2 className="font-display text-base font-bold text-slate-100">
-          شرح طريقة الرد والتفكير
+          {t.replyGuideTitle}
         </h2>
         <p className="mt-0.5 text-xs text-slate-400">
-          الآلية الفعلية لاستخراج الردود من الأوزان والانتقالات لأغراض التطوير والتجربة
+          {t.replyGuideSubtitle}
         </p>
       </div>
 
@@ -63,7 +76,7 @@ export function ReplyGuidePanel({ snapshot }: ReplyGuidePanelProps) {
                 {step.title}
               </h3>
             </div>
-            <p className="mt-1 pr-6 text-xs leading-relaxed text-slate-400">
+            <p className={`mt-1 text-xs leading-relaxed text-slate-400 ${isRtl ? 'pr-6' : 'pl-6'}`}>
               {step.desc}
             </p>
           </li>
@@ -72,14 +85,14 @@ export function ReplyGuidePanel({ snapshot }: ReplyGuidePanelProps) {
 
       <div className="mt-auto border-t border-slate-800 bg-[#0E1626] px-5 py-3.5 rounded-b-xl space-y-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-300 tabular-nums">
-          <span>المفردات: {snapshot.vocabCount.toLocaleString('en-US')}</span>
+          <span>{t.metricVocab}: {snapshot.vocabCount.toLocaleString('en-US')}</span>
           <span aria-hidden="true" className="text-slate-600">·</span>
-          <span>الأمثلة: {snapshot.examplesCount.toLocaleString('en-US')}</span>
+          <span>{snapshot.examplesCount.toLocaleString('en-US')} examples</span>
           <span aria-hidden="true" className="text-slate-600">·</span>
-          <span>الروابط: {snapshot.transitionsCount.toLocaleString('en-US')}</span>
+          <span>{snapshot.transitionsCount.toLocaleString('en-US')} transitions</span>
         </div>
         <p className="text-[11px] leading-relaxed text-slate-400">
-          للتجربة: اسأل بصيغة مطابقة للتدريب ثم بدّل كلمة واحدة لمراقبة أثر النقاط (+2 / +1 / +10) ووزن المثال.
+          {t.replyGuideFooterTip}
         </p>
       </div>
     </aside>

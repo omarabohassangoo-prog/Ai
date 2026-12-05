@@ -1,12 +1,16 @@
 import { useEffect, useRef } from 'react';
+import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import type { ModelSnapshot } from '../types/model';
 
 interface MetricsOverviewProps {
   snapshot: ModelSnapshot;
+  lang: AppLanguage;
 }
 
-export function MetricsOverview({ snapshot }: MetricsOverviewProps) {
+export function MetricsOverview({ snapshot, lang }: MetricsOverviewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const t = DICTIONARIES[lang] || DICTIONARIES.ar;
+  const isRtl = lang === 'ar';
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -86,12 +90,13 @@ export function MetricsOverview({ snapshot }: MetricsOverviewProps) {
   return (
     <section
       id="metrics"
-      aria-label="إحصائيات النموذج ومنحنى الخسارة"
+      aria-label={t.navMetrics}
       className="rounded-xl border border-slate-800 bg-[#111A2C]"
+      dir={isRtl ? 'rtl' : 'ltr'}
     >
-      <div className="grid grid-cols-2 divide-y divide-slate-800 md:grid-cols-4 md:divide-y-0 md:divide-x md:divide-x-reverse">
+      <div className={`grid grid-cols-2 divide-y divide-slate-800 md:grid-cols-4 md:divide-y-0 ${isRtl ? 'md:divide-x md:divide-x-reverse' : 'md:divide-x'}`}>
         <div className="px-5 py-4">
-          <div className="text-xs text-slate-400">المفردات المتعلمة</div>
+          <div className="text-xs text-slate-400">{t.metricVocab}</div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="font-mono text-2xl font-semibold text-emerald-400 tabular-nums">
               {snapshot.vocabCount.toLocaleString('en-US')}
@@ -99,65 +104,65 @@ export function MetricsOverview({ snapshot }: MetricsOverviewProps) {
             <span className="font-mono text-xs text-slate-500 tabular-nums">
               {snapshot.wordRepetitionMode === 'allow_repeat' &&
               snapshot.repeatedVariantsCount > 0
-                ? `${snapshot.uniqueBaseWordsCount.toLocaleString('en-US')} أساسية + ${snapshot.repeatedVariantsCount.toLocaleString('en-US')} نسخة · ${snapshot.examplesCount.toLocaleString('en-US')} مثال`
-                : `${snapshot.examplesCount.toLocaleString('en-US')} مثال · ${snapshot.transitionsCount.toLocaleString('en-US')} انتقال`}
+                ? t.metricRepeatSub(snapshot.uniqueBaseWordsCount, snapshot.repeatedVariantsCount, snapshot.examplesCount)
+                : t.metricUniqueSub(snapshot.examplesCount, snapshot.transitionsCount)}
             </span>
           </div>
         </div>
 
         <div className="px-5 py-4">
-          <div className="text-xs text-slate-400">إجمالي الأوزان وخانات الكلمات</div>
+          <div className="text-xs text-slate-400">{t.metricWeights}</div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="font-mono text-2xl font-semibold text-slate-100 tabular-nums">
               {snapshot.totalWeights.toLocaleString('en-US')}
             </span>
             <span className="font-mono text-xs text-slate-500 tabular-nums">
               {snapshot.totalWeights === 0
-                ? 'فارغ (يُبنى عند التدريب)'
-                : `${snapshot.vocabCount.toLocaleString('en-US')} مدخل × ${snapshot.perWordSlots.toLocaleString('en-US')} خانة`}
+                ? t.metricEmpty
+                : `${snapshot.vocabCount.toLocaleString('en-US')} × ${snapshot.perWordSlots.toLocaleString('en-US')}`}
             </span>
           </div>
         </div>
 
         <div className="px-5 py-4">
-          <div className="text-xs text-slate-400">معدل الخسارة (Loss)</div>
+          <div className="text-xs text-slate-400">{t.metricLoss}</div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="font-mono text-2xl font-semibold text-slate-100 tabular-nums">
               {snapshot.lastLoss !== null ? snapshot.lastLoss.toFixed(3) : '—'}
             </span>
             <span className="font-mono text-xs text-slate-500 tabular-nums">
-              {snapshot.totalTrain.toLocaleString('en-US')} خطوة
+              {snapshot.totalTrain.toLocaleString('en-US')} {t.metricSteps}
             </span>
           </div>
         </div>
 
         <div className="px-5 py-4">
-          <div className="text-xs text-slate-400">ذاكرة المحادثة</div>
+          <div className="text-xs text-slate-400">{t.metricMemory}</div>
           <div className="mt-1.5 flex items-baseline gap-2">
             <span className="font-mono text-2xl font-semibold text-slate-100 tabular-nums">
               {snapshot.memoryCount.toLocaleString('en-US')}
             </span>
-            <span className="text-xs text-slate-500">رسالة</span>
+            <span className="text-xs text-slate-500">{t.metricMessages}</span>
           </div>
         </div>
       </div>
 
       <div className="border-t border-slate-800 px-5 py-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-          <span>منحنى تقليل الخسارة أثناء التدريب (آخر 120 خطوة)</span>
-          <span className="text-slate-500">
-            Embedding ({snapshot.dim}) · {snapshot.layersCount}× [Attention ({snapshot.numHeads}H) + MLP ({snapshot.hiddenDim})] · Head · ذاكرة · تفكير
+          <span>{t.metricCurveTitle}</span>
+          <span className="text-slate-500 font-mono text-[11px]">
+            Embedding ({snapshot.dim}) · {snapshot.layersCount}× [Attention ({snapshot.numHeads}H) + MLP ({snapshot.hiddenDim})]
           </span>
         </div>
         <div className="relative h-20 w-full overflow-hidden rounded-lg bg-[#070B14] border border-slate-800/80">
           <canvas
             ref={canvasRef}
             className="h-full w-full block"
-            aria-label="رسم بياني لمنحنى الخسارة"
+            aria-label={t.metricCurveTitle}
           />
           {snapshot.lossHistory.length === 0 && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-500">
-              النموذج فارغ حالياً — يظهر منحنى الخسارة بمجرد بدء التدريب
+              {t.metricCurveEmpty}
             </div>
           )}
         </div>

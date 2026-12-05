@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>نسخة مثلي - بنية كاملة - فارغة</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*{box-sizing:border-box;font-family:system-ui,Tahoma} body{background:#0f172a;color:#fff;margin:0;padding:14px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:14px;margin-bottom:12px}
+h1{font-size:19px;margin:0} p{color:#94a3b8;font-size:13px;line-height:1.7}
+input,textarea{width:100%;background:#0f172a;border:1px solid #334155;color:#fff;border-radius:10px;padding:10px;font-size:14px}
+textarea{height:130px;line-height:1.8}
+button{background:#22c55e;color:#000;border:0;border-radius:10px;padding:11px;font-weight:800;cursor:pointer;margin-top:8px;width:100%}
+button.blue{background:#38bdf8} button.orange{background:#f59e0b} button.gray{background:#475569;color:#fff} button.red{background:#ef4444;color:#fff} button.purple{background:#a78bfa}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px} .stat{background:#0f172a;border-radius:10px;padding:10px;text-align:center}
+.stat b{font-size:17px;display:block;color:#22c55e} .stat span{font-size:11px;color:#94a3b8}
+#log{background:#000;border-radius:10px;padding:10px;height:160px;overflow:auto;font-size:12px;line-height:1.8}
+.msg{padding:10px;border-radius:10px;margin:6px 0;font-size:15px;line-height:1.7}
+.user{background:#1e3a8a;text-align:left} .ai{background:#0f172a;border:1px solid #334155}
+.think{background:#1e293b;border:1px dashed #f59e0b;font-size:13px;color:#fde68a}
+.progress-wrap{display:none;background:#0f172a;border:1px solid #22c55e;border-radius:12px;padding:12px;margin-top:10px}
+.progress-bar{height:16px;background:#000;border-radius:20px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,#22c55e,#38bdf8);width:0%}
+.progress-text{display:flex;justify-content:space-between;font-size:12px;margin-top:6px}
+canvas{width:100%;height:70px;background:#000;border-radius:10px}
+.badge{background:#22c55e;color:#000;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:800}
+.chip{display:inline-block;background:#334155;padding:3px 10px;border-radius:20px;font-size:12px;margin:2px}
+label{font-size:13px;color:#e2e8f0;display:block;margin:8px 0 4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+</style>
+</head>
+<body>
+<h1>🧠 نسخة مثلي <span class="badge">بنية كاملة - تعديل وزن فقط</span></h1>
+<p>قانونك: لا إدخال أكثر من كلمة. التدريب يعدل وزن فقط. يحق له يقول "كيف كيف" و "خطوة خطوة" إذا كانت من نفس المثال. كل سطر = وحدة كاملة.</p>
+
+<div class="card">
+  <div class="row">
+    <div class="stat"><b id="used">0</b><span>كلمة / <span id="vocabLimitLabel">50000</span></span></div>
+    <div class="stat"><b id="totalW">-</b><span>وزن</span></div>
+    <div class="stat"><b id="loss">-</b><span>Loss</span></div>
+    <div class="stat"><b id="memCount">0</b><span>رسالة في الذاكرة</span></div>
+  </div>
+  <canvas id="chart" width="600" height="70" style="margin-top:10px"></canvas>
+  <div style="font-size:12px;color:#94a3b8;margin-top:6px">البنية: Embedding + 4× [Attention + MLP] + Head + ذاكرة + تفكير + جدول انتقالات وزن فقط</div>
+</div>
+
+<div class="card">
+  <label>شخصية النموذج - مثل ما تريده يرد:</label>
+  <textarea id="persona" style="height:70px">انت مساعد ذكي، ترد بهدوء وباللهجة اليمنية، تشرح خطوة خطوة، اذا ما تعرف قل لا اعرف، لا تكذب، لا تتسرع، فكر اولا ثم رد.</textarea>
+  <label>ذاكرة المحادثة - هو يتذكرها كلها:</label>
+  <div id="chat" style="max-height:300px;overflow:auto"></div>
+  <input id="askInput" placeholder="اكتب هنا... مثل: كيف حالك؟" value="كيف حالك">
+  <button class="orange" onclick="chatSend()">💬 ارسل - يفكر ثم يرد</button>
+  <button class="gray" onclick="clearChat()">🗑️ مسح المحادثة</button>
+</div>
+
+<div class="card">
+  <label>1 - درّبه بأي نص تريده - فارغ الآن:</label>
+  <textarea id="trainText" placeholder="الصق هنا نص التدريب الخاص بك... كل سطر = مثال تعلم. النموذج فارغ تماما، انت من يعلمه."></textarea>
+
+  <div class="two">
+    <div>
+      <label>عدد الخانات (Vocab) - حد الكلمات:</label>
+      <input id="slotsInput" type="number" value="50000" min="100" max="200000" step="1000">
+      <div style="font-size:11px;color:#94a3b8">إذا وصل لهذا العدد، لا يدخل كلمة جديدة، يعدل وزن فقط.</div>
+    </div>
+    <div>
+      <label>عدد الجولات (Rounds):</label>
+      <input id="roundsInput" type="number" value="1" min="1" max="1000" step="1">
+      <div style="font-size:11px;color:#94a3b8">1 = مرة واحدة. 3 = يثبت الاختصار بدون تصفير.</div>
+    </div>
+  </div>
+
+  <button class="purple" onclick="trainOnCustom()">🔥 درّب - على حسب الخانات والجولات اللي كتبتها</button>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px">
+    <button class="blue" onclick="setRounds(1)">جولة 1</button>
+    <button class="blue" onclick="setRounds(3)">جولات 3</button>
+    <button class="blue" onclick="setRounds(30)">جولات 30</button>
+  </div>
+  <div id="progressWrap" class="progress-wrap">
+    <div><b id="progressTitle">جارٍ التدريب...</b></div>
+    <div class="progress-bar" style="margin-top:8px"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-text"><span id="progressPercent">0%</span><span id="progressDetail">-</span><span id="progressSpeed">-</span></div>
+    <button class="red" onclick="stopTraining()">⏹️ إيقاف</button>
+  </div>
+  <div class="small" id="slotsInfo" style="font-size:12px;color:#94a3b8;margin-top:8px">الخانات الحالية: 50000 | الجولات الحالية: 1</div>
+</div>
+
+<div class="card">
+  <h3>⚙️ حالة البنية</h3>
+  <div id="arch" style="font-size:13px;line-height:2"></div>
+  <button class="gray" onclick="exportZip()">📦 تصدير النموذج</button>
+  <button class="gray" onclick="importModel()">📂 استيراد نموذج مدرب</button>
+  <input type="file" id="fileInput" accept=".json" style="display:none" onchange="onFile(event)">
+  <button class="gray" onclick="clearAll()">🗑️ تصفير - ارجع فارغ</button>
+  <div id="log" style="margin-top:10px"></div>
+</div>
+
+<script>
+/* ============ بنية مثلي - مصغرة ============ */
+/* عدد الخانات وعدد الجولات صاروا متغيرين من الواجهة، مش ثابتين */
+let VOCAB_SIZE = 50000, DIM=48, CONTEXT=32, HIDDEN=96, LAYERS=4;
+const rand=()=> (Math.random()-0.5)*0.15;
+let W_emb=new Float32Array(2000*DIM); // نبدأ صغير، ونكبر حسب الخانات
+let W_pos=new Float32Array(CONTEXT*DIM);
+let layers=[];
+for(let l=0;l<LAYERS;l++) layers.push({
+  Wq:new Float32Array(DIM*DIM), Wk:new Float32Array(DIM*DIM), Wv:new Float32Array(DIM*DIM),
+  m1:new Float32Array(DIM*HIDDEN), m2:new Float32Array(HIDDEN*DIM)
+});
+let W_head=new Float32Array(DIM*2000);
+[W_emb,W_pos,W_head].forEach(a=>{for(let i=0;i<a.length;i++) a[i]=rand()});
+layers.forEach(L=>{ [L.Wq,L.Wk,L.Wv,L.m1,L.m2].forEach(a=>{for(let i=0;i<a.length;i++) a[i]=rand()}) });
+let vocab=[], vocabMap={}, lossHistory=[], totalTrain=0, LR=0.04;
+let isTraining=false, shouldStop=false;
+let memory=[];
+let TOTAL_W = W_emb.length+W_pos.length+W_head.length + layers.reduce((s,L)=>s+L.Wq.length+L.Wk.length+L.Wv.length+L.m1.length+L.m2.length,0);
+document.getElementById('totalW').textContent=TOTAL_W.toLocaleString();
+
+function getSlots(){ let v=parseInt(document.getElementById('slotsInput').value||'50000'); if(isNaN(v)||v<100) v=50000; if(v>200000) v=200000; VOCAB_SIZE=v; document.getElementById('vocabLimitLabel').textContent=v.toLocaleString(); return v; }
+function getRounds(){ let v=parseInt(document.getElementById('roundsInput').value||'1'); if(isNaN(v)||v<1) v=1; if(v>1000) v=1000; return v; }
+function setRounds(n){ document.getElementById('roundsInput').value=n; updateSlotsInfo(); trainOnCustom(); }
+function updateSlotsInfo(){ document.getElementById('slotsInfo').textContent = `الخانات الحالية: ${getSlots().toLocaleString()} | الجولات الحالية: ${getRounds()}`; }
+document.getElementById('slotsInput').addEventListener('input', updateSlotsInfo);
+document.getElementById('roundsInput').addEventListener('input', updateSlotsInfo);
+
+/* ===== قانونك: تعديل وزن فقط، لا إدخال ===== */
+let trans = {};
+let examples = [];
+function addTrans(prev, next){
+  if(!trans[prev]) trans[prev]={};
+  trans[prev][next] = (trans[prev][next]||0) + 1;
+}
+function addExample(qText, aText, qWords, aWords){
+  let found = examples.find(e=>e.qText===qText && e.aText===aText);
+  if(found){ found.weight += 1; return; }
+  examples.push({qText, aText, qWords, aWords, weight:1});
+}
+
+function log(m){ let el=document.getElementById('log'); el.innerHTML+=`<div>› ${m}</div>`; el.scrollTop=el.scrollHeight; }
+function tokenize(t){ return t.trim().replace(/[؟?.,!؛:]/g,' ').split(/\s+/).filter(Boolean); }
+function getId(w){
+  if(vocabMap[w]!==undefined) return vocabMap[w];
+  // قانون الخانات: إذا وصلنا حد الخانات، لا ندخل كلمة جديدة، نعدل وزن فقط
+  if(vocab.length>=VOCAB_SIZE) return 0;
+  let id=vocab.length; vocab.push(w); vocabMap[w]=id; return id;
+}
+function safe(a,i){ let v=a[i]; return (v===undefined||v===null||isNaN(v))?0:v; }
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+function drawChart(){ let c=document.getElementById('chart'),ctx=c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height); ctx.strokeStyle='#22c55e'; ctx.beginPath(); lossHistory.slice(-100).forEach((v,i)=>{ let x=i*6,y=60-Math.min(v*20,50); if(i==0) ctx.moveTo(x,y); else ctx.lineTo(x,y); }); ctx.stroke(); }
+
+function forward(ids){
+  let n=ids.length;
+  let x=new Float32Array(n*DIM);
+  for(let t=0;t<n;t++) for(let d=0;d<DIM;d++) x[t*DIM+d]=safe(W_emb,ids[t]*DIM+d)+safe(W_pos,t*DIM+d);
+  let lastAttn=null;
+  for(let L of layers){
+    let Q=new Float32Array(n*DIM), K=new Float32Array(n*DIM), V=new Float32Array(n*DIM);
+    for(let t=0;t<n;t++) for(let d=0;d<DIM;d++){ let sq=0,sk=0,sv=0; for(let j=0;j<DIM;j++){ sq+=x[t*DIM+j]*safe(L.Wq,j*DIM+d); sk+=x[t*DIM+j]*safe(L.Wk,j*DIM+d); sv+=x[t*DIM+j]*safe(L.Wv,j*DIM+d); } Q[t*DIM+d]=sq; K[t*DIM+d]=sk; V[t*DIM+d]=sv; }
+    let attn=new Float32Array(n*n);
+    for(let t=0;t<n;t++){ let max=-1e9; for(let s=0;s<=t;s++){ let sc=0; for(let d=0;d<DIM;d++) sc+=Q[t*DIM+d]*K[s*DIM+d]; sc/=Math.sqrt(DIM); attn[t*n+s]=sc; if(sc>max) max=sc; } let sum=0; for(let s=0;s<=t;s++){ attn[t*n+s]=Math.exp(attn[t*n+s]-max); sum+=attn[t*n+s]; } for(let s=0;s<=t;s++) attn[t*n+s]/=sum; }
+    lastAttn=attn;
+    let ctxVec=new Float32Array(n*DIM);
+    for(let t=0;t<n;t++) for(let d=0;d<DIM;d++){ let s=0; for(let ss=0;ss<=t;ss++) s+=attn[t*n+ss]*V[ss*DIM+d]; ctxVec[t*DIM+d]=s+x[t*DIM+d]; }
+    let hidden=new Float32Array(n*HIDDEN);
+    for(let t=0;t<n;t++) for(let h=0;h<HIDDEN;h++){ let s=0; for(let d=0;d<DIM;d++) s+=ctxVec[t*DIM+d]*safe(L.m1,d*HIDDEN+h); hidden[t*HIDDEN+h]=Math.max(0,s); }
+    let out=new Float32Array(n*DIM);
+    for(let t=0;t<n;t++) for(let d=0;d<DIM;d++){ let s=0; for(let h=0;h<HIDDEN;h++) s+=hidden[t*HIDDEN+h]*safe(L.m2,h*DIM+d); out[t*DIM+d]=s+ctxVec[t*DIM+d]; }
+    x=out;
+  }
+  let logits=new Float32Array(n*VOCAB_SIZE);
+  for(let t=0;t<n;t++) for(let v=0;v<vocab.length;v++){ let s=0; for(let d=0;d<DIM;d++) s+=x[t*DIM+d]*safe(W_head,d*VOCAB_SIZE+v); logits[t*VOCAB_SIZE+v]=s; }
+  return {logits, attn:lastAttn, x};
+}
+
+function trainStep(ids){
+  if(ids.length<2) return 0;
+  let {logits}=forward(ids);
+  let loss=0;
+  for(let t=0;t<ids.length-1;t++){
+    let target=ids[t+1];
+    let max=-1e9; for(let v=0;v<vocab.length;v++) if(logits[t*VOCAB_SIZE+v]>max) max=logits[t*VOCAB_SIZE+v];
+    let sum=0; for(let v=0;v<vocab.length;v++) sum+=Math.exp(logits[t*VOCAB_SIZE+v]-max);
+    let p=Math.exp(logits[t*VOCAB_SIZE+target]-max)/Math.max(1e-9,sum);
+    loss+=-Math.log(Math.max(1e-9,p));
+    for(let v=0;v<vocab.length;v++){
+      let pv=Math.exp(logits[t*VOCAB_SIZE+v]-max)/Math.max(1e-9,sum);
+      let grad=(pv-(v===target?1:0))*LR*0.08;
+      for(let d=0;d<DIM;d++){ let emb=safe(W_emb,ids[t]*DIM+d); W_head[d*VOCAB_SIZE+v]-=grad*emb; if(v===target) W_emb[ids[t]*DIM+d]+=LR*0.04*(1-pv); }
+    }
+  }
+  loss/=Math.max(1,ids.length-1); lossHistory.push(loss); totalTrain++; return loss;
+}
+
+function trainOnCustom(){
+  let rounds = getRounds();
+  let slots = getSlots();
+  updateSlotsInfo();
+  trainOnTextarea(rounds, slots);
+}
+async function trainOnTextarea(rounds, slots){
+  let text=document.getElementById('trainText').value.trim();
+  if(!text){ log('⚠️ الصق نص أولاً'); return; }
+  let lines=text.split('\n').map(l=>l.trim()).filter(l=>l.length>2);
+  if(isTraining) return; isTraining=true; shouldStop=false;
+  document.getElementById('progressWrap').style.display='block';
+  document.getElementById('progressTitle').textContent=`جارٍ التدريب... ${rounds} جولة × ${slots.toLocaleString()} خانة`;
+  let total=lines.length*rounds, done=0;
+  for(let r=0;r<rounds;r++){
+    for(let line of lines){
+      if(shouldStop) break;
+      let qText="", aText=line;
+      if(line.includes('؟') || line.includes('?')){
+        let parts=line.split(/[؟?]/);
+        qText=parts[0].trim();
+        aText=parts.slice(1).join(' ').trim() || qText;
+      }
+      let qW=tokenize(qText), aW=tokenize(aText);
+      let fullW=[...qW, ...aW];
+      for(let i=0;i<fullW.length-1;i++) addTrans(fullW[i], fullW[i+1]);
+      addExample(qText, aText, qW, aW);
+      let ids=tokenize(line).map(getId).slice(0,CONTEXT);
+      let loss=trainStep(ids); done++;
+      if(done%5===0){
+        let p=Math.round(done/total*100);
+        document.getElementById('progressFill').style.width=p+'%';
+        document.getElementById('progressPercent').textContent=p+'%';
+        document.getElementById('progressDetail').textContent=`${done} / ${total} - جولة ${r+1}/${rounds} - خانات ${slots.toLocaleString()}`;
+        document.getElementById('progressSpeed').textContent=`Loss: ${loss.toFixed(3)}`;
+        document.getElementById('loss').textContent=loss.toFixed(3);
+        await sleep(5);
+      }
+    }
+    if(shouldStop) break;
+  }
+  document.getElementById('progressTitle').textContent='اكتمل ✅';
+  log(`✅ دربت ${done} خطوة - ${rounds} جولة - ${slots.toLocaleString()} خانة - كلمات: ${vocab.length} - أمثلة: ${examples.length} - Loss: ${document.getElementById('loss').textContent}`);
+  setTimeout(()=>document.getElementById('progressWrap').style.display='none',1500);
+  isTraining=false; drawChart(); updateArch();
+}
+function stopTraining(){ shouldStop=true; }
+
+function addMsg(text, cls){
+  let d=document.createElement('div'); d.className='msg '+cls; d.textContent=text;
+  document.getElementById('chat').appendChild(d);
+  document.getElementById('chat').scrollTop=99999;
+}
+
+function generateByWeightOnly(q){
+  let qW = tokenize(q);
+  if(examples.length===0) return null;
+  let best=null, bestScore=-1;
+  examples.forEach(e=>{
+    let score=0;
+    qW.forEach(w=>{ if(e.qWords.includes(w)) score+=2; if(e.aWords.includes(w)) score+=1; });
+    if(e.qText && tokenize(e.qText).join(' ')===qW.join(' ')) score+=10;
+    score += e.weight * 0.1;
+    if(score>bestScore){ bestScore=score; best=e; }
+  });
+  if(!best) return null;
+  let out=[...best.aWords];
+  let filtered=[];
+  for(let i=0;i<out.length;i++){
+    if(i===0){ filtered.push(out[i]); continue; }
+    let prev=out[i-1], cur=out[i];
+    let allowed = trans[prev] && trans[prev][cur];
+    if(allowed) filtered.push(cur);
+    else break;
+  }
+  return {text: filtered.join(' '), example: best};
+}
+
+async function chatSend(){
+  let q=document.getElementById('askInput').value.trim(); if(!q) return;
+  addMsg('👤: '+q,'user');
+  memory.push({role:'user', text:q});
+  document.getElementById('askInput').value='';
+  let thinkEl=document.createElement('div'); thinkEl.className='msg think'; thinkEl.textContent='🤔 أفكر...'; document.getElementById('chat').appendChild(thinkEl);
+  await sleep(600);
+  let thinkingSteps=[];
+  if(q.includes('كيف حالك')||q.includes('كيفك')||q.includes('اخبارك')) thinkingSteps=['السؤال: سؤال عن الحال','السياق: بداية محادثة','النية: يريد الاطمئنان','الرد المناسب: من وزن المثال نفسه فقط'];
+  else if(q.includes('وش')||q.includes('ما هو')||q.includes('كيف')||q.includes('لماذا')||q.includes('؟')) thinkingSteps=['السؤال: سؤال معرفي','السياق: يريد شرح','النية: يريد فهم','الرد: جواب المثال الأقرب، وزن فقط'];
+  else if(q.includes('شكرا')||q.includes('ممتاز')||q.includes('احسنت')) thinkingSteps=['السؤال: شكر','النية: يمدح','الرد: تواضع + تشجيع من وزن المثال'];
+  else thinkingSteps=['السؤال: '+q.slice(0,20),'السياق: من ذاكرة '+memory.length+' رسالة','النية: محادثة عامة','الرد: رد من الأوزان فقط'];
+  thinkEl.innerHTML='🤔 <b>تفكير:</b><br>'+thinkingSteps.map(s=>'• '+s).join('<br>');
+  await sleep(500);
+  let reply='';
+  if(vocab.length<5){
+    reply='أنا فارغ الآن، ما تدربت بعد. درّبني بنص من عندك في الأسفل، وبعدين اسألني، وبرد عليك من اللي علمتني إياه.';
+  } else {
+    let gen = generateByWeightOnly(q);
+    if(gen && gen.text) reply = gen.text;
+    else reply='فهمت سؤالك، بس ما عندي جواب واضح بعد، درّبني أكثر على هذا الموضوع وبرد عليك أحسن.';
+  }
+  thinkEl.remove();
+  addMsg('🤖: '+reply,'ai');
+  memory.push({role:'ai', text:reply});
+  if(memory.length>100) memory=memory.slice(-100);
+  document.getElementById('memCount').textContent=memory.length;
+  log(`💬 سألت: "${q}" - رديت بعد تفكير: "${reply}"`);
+  updateArch();
+}
+function clearChat(){ document.getElementById('chat').innerHTML=''; memory=[]; document.getElementById('memCount').textContent='0'; }
+
+function updateArch(){
+  document.getElementById('used').textContent=vocab.length;
+  document.getElementById('arch').innerHTML=`
+  <span class="chip">Vocab: ${vocab.length} / ${getSlots().toLocaleString()}</span>
+  <span class="chip">Layers: 4 Transformer</span>
+  <span class="chip">Context: 32 كلمة</span>
+  <span class="chip">Memory: ${memory.length} رسالة</span>
+  <span class="chip">Total Weights: ${TOTAL_W.toLocaleString()}</span>
+  <span class="chip">Train Steps: ${totalTrain}</span>
+  <span class="chip">أمثلة: ${examples.length}</span>
+  <span class="chip">جولات: ${getRounds()}</span>
+  <span class="chip">خانات: ${getSlots().toLocaleString()}</span>
+  <div style="color:#94a3b8;margin-top:6px">البنية فارغة تماماً - كل الردود من وزن المثال نفسه فقط - لا إدخال من مثال ثاني</div>`;
+}
+async function exportZip(){
+  log('📦 جارٍ التصدير...');
+  let zip=new JSZip();
+  let clean=a=>Array.from(a).map(v=>{let n=Number(v); return isNaN(n)?0:+n.toFixed(5);});
+  zip.file("model.json", JSON.stringify({arch:"like-me-mini", vocab_size:VOCAB_SIZE, dim:48, context:32, layers:4, vocab, memory, persona:document.getElementById('persona').value, total_train:totalTrain, total_weights:TOTAL_W, examples, trans, slots:VOCAB_SIZE, rounds:getRounds()},null,2));
+  zip.file("weights.json", JSON.stringify({W_emb:clean(W_emb), W_pos:clean(W_pos), W_head:clean(W_head), layers: layers.map(L=>({Wq:clean(L.Wq), Wk:clean(L.Wk), Wv:clean(L.Wv), m1:clean(L.m1), m2:clean(L.m2)}))}));
+  let blob=await zip.generateAsync({type:"blob"});
+  let a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download="like-me-empty-or-trained.zip"; a.click(); log('📦 تم التصدير');
+}
+function importModel(){ document.getElementById('fileInput').click(); }
+function onFile(e){ let f=e.target.files[0]; if(!f) return; let r=new FileReader(); r.onload=()=>{ try{ let d=JSON.parse(r.result); if(d.vocab){ vocab=d.vocab; vocabMap={}; vocab.forEach((w,i)=>vocabMap[w]=i); } if(d.memory) memory=d.memory; if(d.persona) document.getElementById('persona').value=d.persona; if(d.examples) examples=d.examples; if(d.trans) trans=d.trans; if(d.slots){ document.getElementById('slotsInput').value=d.slots; getSlots(); } if(d.rounds) document.getElementById('roundsInput').value=d.rounds; totalTrain=d.total_train||0; document.getElementById('memCount').textContent=memory.length; updateArch(); updateSlotsInfo(); log('✅ تم استيراد نموذج مدرب - اسأله الآن'); }catch(err){ log('❌ الملف غير صالح - لازم تصدّر من نفس النسخة'); } }; r.readAsText(f); }
+function clearAll(){
+  [W_emb,W_pos,W_head].forEach(a=>{for(let i=0;i<a.length;i++) a[i]=rand()});
+  layers.forEach(L=>{ [L.Wq,L.Wk,L.Wv,L.m1,L.m2].forEach(a=>{for(let i=0;i<a.length;i++) a[i]=rand()})});
+  vocab=[]; vocabMap={}; lossHistory=[]; totalTrain=0; memory=[]; examples=[]; trans={}; document.getElementById('chat').innerHTML=''; document.getElementById('loss').textContent='-'; drawChart(); updateArch(); log('تم التصفير - فارغ تماماً');
+}
+updateArch(); drawChart(); updateSlotsInfo();
+log('🧠 نسخة مثلي جاهزة - فارغة تماماً - درّبها انت - قانون: وزن فقط');
+</script>
+</body>
+</html>

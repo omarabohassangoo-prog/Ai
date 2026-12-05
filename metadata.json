@@ -1,0 +1,8 @@
+{
+  "name": "منصة الذكاء الاصطناعي الفائق — Super AI Enterprise Platform",
+  "description": "منصة ذكاء اصطناعي فائق محلية للشركات والأعمال، تعتمد على محولات عصبية متطورة بتعديل الوزن فقط وخانات وزن غير محدودة وتصدير المخططات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

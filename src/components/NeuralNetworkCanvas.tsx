@@ -41,20 +41,20 @@ interface NeuralNetworkCanvasProps {
 
 const DIM_OPTIONS = [
   16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 1024, 1600, 4096, 8192,
-  16384, 32768, 65536, 163840,
+  16384, 24576, 32768, 65536, 163840,
 ];
 const LAYER_OPTIONS = [
-  1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 48, 80, 128, 256, 310,
+  1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 48, 80, 128, 160, 256, 310,
 ];
 const HIDDEN_OPTIONS = [
-  32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 4096, 6400, 16384,
-  28672, 65536, 262144, 655360,
+  32, 48, 64, 96, 128, 192, 256, 384, 512, 576, 768, 1024, 1536, 4096, 6400, 16384,
+  28672, 65536, 98304, 262144, 655360,
 ];
 const CONTEXT_OPTIONS = [
   16, 24, 32, 48, 64, 96, 128, 256, 512, 1024, 2048, 8192, 32768, 131072,
 ];
 const SUBWORD_OPTIONS = [
-  128, 256, 512, 1024, 2048, 4096, 16384, 65536, 131072,
+  128, 256, 512, 1024, 2048, 3072, 4096, 16384, 65536, 131072,
 ];
 
 function phaseLabel(phase: NetworkPhase, initialized: boolean, lang: AppLanguage): string {
@@ -466,6 +466,7 @@ export function NeuralNetworkCanvas({
   };
 
   const browserMaxPreset =
+    ARCHITECTURE_PRESETS.find((p) => p.id === 'browser_max') ??
     ARCHITECTURE_PRESETS[ARCHITECTURE_PRESETS.length - 1];
 
   return (
@@ -539,6 +540,15 @@ export function NeuralNetworkCanvas({
             </span>
             {ARCHITECTURE_PRESETS.map((preset) => {
               const isActive = configsEqual(draftConfig, preset.config);
+              const isGemini4 =
+                preset.id === 'gemini4_hydrogen' ||
+                preset.id === 'gemini4_hydrogen_max';
+              const displayLabel =
+                preset.id === 'gemini4_hydrogen'
+                  ? t.canvasGemini4CapLabel
+                  : preset.id === 'gemini4_hydrogen_max'
+                    ? t.canvasGemini4MaxCapLabel
+                    : preset.label;
               return (
                 <button
                   key={preset.id}
@@ -548,11 +558,15 @@ export function NeuralNetworkCanvas({
                   title={preset.summary}
                   className={`rounded-lg border px-2.5 py-1.5 text-xs transition-colors cursor-pointer disabled:opacity-40 ${
                     isActive
-                      ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 font-semibold'
-                      : 'border-slate-700 bg-[#070B14] text-slate-300 hover:border-slate-600'
+                      ? isGemini4
+                        ? 'border-violet-400/70 bg-violet-500/20 text-violet-100 font-semibold'
+                        : 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300 font-semibold'
+                      : isGemini4
+                        ? 'border-violet-500/35 bg-[#070B14] text-violet-200 hover:border-violet-400/60'
+                        : 'border-slate-700 bg-[#070B14] text-slate-300 hover:border-slate-600'
                   }`}
                 >
-                  <span>{preset.label}</span>
+                  <span>{displayLabel}</span>
                   <span className={`${isRtl ? 'mr-1.5' : 'ml-1.5'} font-mono text-[10px] text-slate-400`}>
                     ({preset.config.layersCount}×{preset.config.dim})
                   </span>
@@ -574,6 +588,7 @@ export function NeuralNetworkCanvas({
           </span>
           {MACRO_SCALE_PRESETS.map((preset) => {
             const isActive = configsEqual(draftConfig, preset.config);
+            const isGemini4Frontier = preset.id === 'gemini4_frontier';
             return (
               <button
                 key={preset.id}
@@ -583,8 +598,12 @@ export function NeuralNetworkCanvas({
                 title={preset.summary}
                 className={`rounded-lg border px-2.5 py-1.5 text-xs transition-colors cursor-pointer disabled:opacity-40 ${
                   isActive
-                    ? 'border-sky-400/60 bg-sky-500/20 text-sky-200 font-semibold'
-                    : 'border-slate-700/80 bg-[#070B14] text-slate-300 hover:border-sky-500/40'
+                    ? isGemini4Frontier
+                      ? 'border-violet-400/70 bg-violet-500/20 text-violet-100 font-semibold'
+                      : 'border-sky-400/60 bg-sky-500/20 text-sky-200 font-semibold'
+                    : isGemini4Frontier
+                      ? 'border-violet-500/35 bg-[#070B14] text-violet-200 hover:border-violet-400/60'
+                      : 'border-slate-700/80 bg-[#070B14] text-slate-300 hover:border-sky-500/40'
                 }`}
               >
                 <span>{preset.label}</span>

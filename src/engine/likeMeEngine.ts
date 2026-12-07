@@ -203,6 +203,8 @@ export type ArchitecturePresetId =
   | 'pro'
   | 'ultra'
   | 'workstation'
+  | 'gemini4_hydrogen'
+  | 'gemini4_hydrogen_max'
   | 'browser_max'
   | 'custom';
 
@@ -293,6 +295,32 @@ export const ARCHITECTURE_PRESETS: ArchitecturePreset[] = [
       hiddenDim: 512,
       contextLength: 256,
       subwordBuckets: 2048,
+    },
+  },
+  {
+    id: 'gemini4_hydrogen',
+    label: 'سعة Gemini 4 Hydrogen',
+    summary: '12 طبقة · 8 رؤوس · 192 بُعد · 576 MLP · سياق 256',
+    config: {
+      dim: 192,
+      numHeads: 8,
+      layersCount: 12,
+      hiddenDim: 576,
+      contextLength: 256,
+      subwordBuckets: 3072,
+    },
+  },
+  {
+    id: 'gemini4_hydrogen_max',
+    label: 'سعة Gemini 4 Hydrogen القصوى',
+    summary: '16 طبقة · 8 رؤوس · 256 بُعد · 768 MLP · سياق 512',
+    config: {
+      dim: 256,
+      numHeads: 8,
+      layersCount: 16,
+      hiddenDim: 768,
+      contextLength: 512,
+      subwordBuckets: 4096,
     },
   },
   {

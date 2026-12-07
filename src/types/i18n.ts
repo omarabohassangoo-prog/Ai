@@ -272,6 +272,8 @@ export interface LanguageDictionary {
   canvasSubtitle: string;
   canvasPulseBtn: string;
   canvasExportBlueprint: string;
+  canvasGemini4CapLabel: string;
+  canvasGemini4MaxCapLabel: string;
   canvasApplyArch: string;
   canvasLayersLabel: string;
   canvasHeadsLabel: string;
@@ -621,6 +623,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     canvasSubtitle: 'عرض بصري مباشر لحسابات الانتباه متعدد الرؤوس، أوزان الكلمات، وتنشيط SiLU لكل طبقة',
     canvasPulseBtn: 'نبضة استدلال تجريبية',
     canvasExportBlueprint: 'تصدير مخطط البنية (JSON)',
+    canvasGemini4CapLabel: 'سعة Gemini 4 Hydrogen',
+    canvasGemini4MaxCapLabel: 'سعة Gemini 4 Hydrogen القصوى',
     canvasApplyArch: 'تطبيق أبعاد الشبكة',
     canvasLayersLabel: 'طبقات المحول',
     canvasHeadsLabel: 'رؤوس الانتباه',
@@ -1068,6 +1072,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     canvasSubtitle: 'Interactive visualization of multi-head attention computations, word embeddings, and SiLU activations',
     canvasPulseBtn: 'Trigger Inference Pulse',
     canvasExportBlueprint: 'Export Blueprint (JSON)',
+    canvasGemini4CapLabel: 'Gemini 4 Hydrogen Capacity',
+    canvasGemini4MaxCapLabel: 'Gemini 4 Hydrogen Max',
     canvasApplyArch: 'Apply Architecture Dimensions',
     canvasLayersLabel: 'Transformer Layers',
     canvasHeadsLabel: 'Attention Heads',
@@ -1515,6 +1521,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     canvasSubtitle: 'Visualización interactiva de cálculos de atención multi-cabezal, incrustaciones y activaciones SiLU',
     canvasPulseBtn: 'Pulso de Inferencia de Prueba',
     canvasExportBlueprint: 'Exportar Plano (JSON)',
+    canvasGemini4CapLabel: 'Capacidad Gemini 4 Hydrogen',
+    canvasGemini4MaxCapLabel: 'Gemini 4 Hydrogen Máx',
     canvasApplyArch: 'Aplicar Dimensiones',
     canvasLayersLabel: 'Capas Transformer',
     canvasHeadsLabel: 'Cabezales de Atención',
@@ -1962,6 +1970,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     canvasSubtitle: 'Visualisation interactive des calculs d’attention multi-têtes, plongements et activations SiLU',
     canvasPulseBtn: 'Impulsion d’Inférence Test',
     canvasExportBlueprint: 'Exporter Plan (JSON)',
+    canvasGemini4CapLabel: 'Capacité Gemini 4 Hydrogen',
+    canvasGemini4MaxCapLabel: 'Gemini 4 Hydrogen Max',
     canvasApplyArch: 'Appliquer Dimensions',
     canvasLayersLabel: 'Couches Transformer',
     canvasHeadsLabel: 'Têtes d’Attention',
@@ -2409,6 +2419,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     canvasSubtitle: '交互式呈现多头注意力计算、词嵌入以及各层 SiLU 激活态',
     canvasPulseBtn: '触发测试推理脉冲',
     canvasExportBlueprint: '导出架构蓝图 (JSON)',
+    canvasGemini4CapLabel: 'Gemini 4 Hydrogen 容量',
+    canvasGemini4MaxCapLabel: 'Gemini 4 Hydrogen 最大容量',
     canvasApplyArch: '应用架构维度',
     canvasLayersLabel: 'Transformer 层数',
     canvasHeadsLabel: '注意力头数',
@@ -2856,6 +2868,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     canvasSubtitle: 'Interaktive Visualisierung von Multi-Head-Attention, Einbettungen und SiLU-Aktivierungen',
     canvasPulseBtn: 'Test-Inferenz-Impuls auslösen',
     canvasExportBlueprint: 'Architektur-Blueprint exportieren (JSON)',
+    canvasGemini4CapLabel: 'Gemini 4 Hydrogen Kapazität',
+    canvasGemini4MaxCapLabel: 'Gemini 4 Hydrogen Max',
     canvasApplyArch: 'Dimensionen anwenden',
     canvasLayersLabel: 'Transformer-Schichten',
     canvasHeadsLabel: 'Aufmerksamkeitsköpfe',
@@ -3303,6 +3317,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     canvasSubtitle: 'マルチヘッドアテンション計算、単語埋め込み、各層のSiLU活性化のインタラクティブ可視化',
     canvasPulseBtn: 'テスト推論パルスを発生',
     canvasExportBlueprint: 'ブループリントをエクスポート (JSON)',
+    canvasGemini4CapLabel: 'Gemini 4 Hydrogen 容量',
+    canvasGemini4MaxCapLabel: 'Gemini 4 Hydrogen 最大容量',
     canvasApplyArch: 'アーキテクチャ次元を適用',
     canvasLayersLabel: 'Transformer 層数',
     canvasHeadsLabel: 'アテンションヘッド数',

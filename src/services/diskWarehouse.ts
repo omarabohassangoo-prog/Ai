@@ -3,14 +3,25 @@ import {
   type LikeMeEngine,
   type ParsedImportedModelResult,
 } from '../engine/likeMeEngine';
+import type { AppLanguage } from '../types/i18n';
 import type {
   AppWorkspaceSettings,
+  ArchitectureScaleAssessment,
+  DecodingOptions,
   DiskWarehouseStatus,
+  GenerationMode,
+  LearnedExample,
   LogEntry,
   MemoryMessage,
+  ModelSnapshot,
+  NetworkArchitectureConfig,
+  NetworkTelemetry,
   SerializedEngineState,
   TrainingDiskConfig,
+  TrainingMethod,
+  TrainingProgress,
   WarehouseFormatId,
+  WordRepetitionMode,
 } from '../types/model';
 
 export interface DiskWarehouseLoadResult {
@@ -653,3 +664,421 @@ export async function clearReportsDiskFolder(filename?: string): Promise<{
     return { ok: false, diskAvailable: false };
   }
 }
+
+export interface ServerBootstrapPayload {
+  snapshot: ModelSnapshot;
+  telemetry: NetworkTelemetry;
+  examples: LearnedExample[];
+  status: DiskWarehouseStatus;
+  lang: AppLanguage;
+  persona: string;
+  generationMode: GenerationMode;
+  decodingOptions: DecodingOptions;
+  trainText: string;
+  slots: number;
+  rounds: number;
+  wordRepetitionMode: WordRepetitionMode;
+  maxRepeatsPerWord: number;
+  trainingMethod: TrainingMethod;
+  onlineLearningEnabled: boolean;
+  messages: MemoryMessage[];
+  logs: LogEntry[];
+  progress: TrainingProgress;
+}
+
+export interface ServerTrainingStatusPayload {
+  progress: TrainingProgress;
+  snapshot: ModelSnapshot;
+  telemetry: NetworkTelemetry;
+  examples?: LearnedExample[];
+  logs: LogEntry[];
+  status: DiskWarehouseStatus;
+}
+
+export interface ServerChatResponse {
+  userMsg: MemoryMessage;
+  aiMsg: MemoryMessage;
+  messages: MemoryMessage[];
+  snapshot: ModelSnapshot;
+  telemetry: NetworkTelemetry;
+  examples: LearnedExample[];
+  logs: LogEntry[];
+  status: DiskWarehouseStatus;
+}
+
+export interface ServerEngineMutationResponse {
+  ok?: boolean;
+  ran?: boolean;
+  summary?: string;
+  resetWeights?: boolean;
+  snapshot: ModelSnapshot;
+  telemetry: NetworkTelemetry;
+  examples: LearnedExample[];
+  messages?: MemoryMessage[];
+  persona?: string;
+  slots?: number;
+  rounds?: number;
+  wordRepetitionMode?: WordRepetitionMode;
+  maxRepeatsPerWord?: number;
+  trainingMethod?: TrainingMethod;
+  onlineLearningEnabled?: boolean;
+  trainText?: string;
+  logs: LogEntry[];
+  status: DiskWarehouseStatus;
+}
+
+export async function bootstrapServerEngine(): Promise<ServerBootstrapPayload> {
+  const res = await fetch('/api/engine/bootstrap', { method: 'GET' });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerBootstrapPayload;
+}
+
+export async function startServerTraining(params: {
+  trainText: string;
+  slots: number;
+  rounds: number;
+  wordRepetitionMode: WordRepetitionMode;
+  maxRepeatsPerWord: number;
+  trainingMethod: TrainingMethod;
+  onlineLearningEnabled: boolean;
+}): Promise<{ ok: boolean; progress: TrainingProgress; logs: LogEntry[] }> {
+  const res = await fetch('/api/engine/train/start', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || `HTTP ${res.status}`);
+  }
+  return (await res.json()) as {
+    ok: boolean;
+    progress: TrainingProgress;
+    logs: LogEntry[];
+  };
+}
+
+export async function stopServerTraining(): Promise<void> {
+  await fetch('/api/engine/train/stop', { method: 'POST' });
+}
+
+export async function getServerTrainingStatus(): Promise<ServerTrainingStatusPayload> {
+  const res = await fetch('/api/engine/train/status', { method: 'GET' });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerTrainingStatusPayload;
+}
+
+export async function sendServerChat(params: {
+  query: string;
+  generationMode: GenerationMode;
+  decodingOptions: DecodingOptions;
+  onlineLearningEnabled: boolean;
+  persona: string;
+}): Promise<ServerChatResponse> {
+  const res = await fetch('/api/engine/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerChatResponse;
+}
+
+export async function sendServerRlhf(
+  msgId: string,
+  positive: boolean
+): Promise<ServerEngineMutationResponse> {
+  const res = await fetch('/api/engine/rlhf', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ msgId, positive }),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerEngineMutationResponse;
+}
+
+export async function requestServerDpoCandidate(
+  msgId: string,
+  generationMode: GenerationMode
+): Promise<{ messages: MemoryMessage[] }> {
+  const res = await fetch('/api/engine/dpo/candidate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ msgId, generationMode }),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as { messages: MemoryMessage[] };
+}
+
+export async function selectServerDpoWinner(
+  msgId: string,
+  winner: 'primary' | 'alternative'
+): Promise<ServerEngineMutationResponse> {
+  const res = await fetch('/api/engine/dpo/select', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ msgId, winner }),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerEngineMutationResponse;
+}
+
+export async function runServerEvolution(): Promise<ServerEngineMutationResponse> {
+  const res = await fetch('/api/engine/evolve', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerEngineMutationResponse;
+}
+
+export async function triggerServerPulse(): Promise<{ telemetry: NetworkTelemetry }> {
+  const res = await fetch('/api/engine/pulse', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as { telemetry: NetworkTelemetry };
+}
+
+export async function updateServerConfig(params: {
+  lang?: AppLanguage;
+  persona?: string;
+  generationMode?: GenerationMode;
+  decodingOptions?: DecodingOptions;
+  slots?: number;
+  rounds?: number;
+  wordRepetitionMode?: WordRepetitionMode;
+  maxRepeatsPerWord?: number;
+  trainingMethod?: TrainingMethod;
+  onlineLearningEnabled?: boolean;
+  autoEvolveEnabled?: boolean;
+  strictGroundingEnabled?: boolean;
+  architecture?: Partial<NetworkArchitectureConfig>;
+  trainText?: string;
+  clearChatOnArchReset?: boolean;
+  logMessage?: string;
+  logLevel?: LogEntry['level'];
+  saveTraining?: boolean;
+}): Promise<ServerEngineMutationResponse> {
+  const res = await fetch('/api/engine/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerEngineMutationResponse;
+}
+
+export async function stageServerReplaySamples(): Promise<{
+  samples: string[];
+  trainText: string;
+  trainingMethod: TrainingMethod;
+  snapshot: ModelSnapshot;
+  logs: LogEntry[];
+  status: DiskWarehouseStatus;
+}> {
+  const res = await fetch('/api/engine/replay-samples', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as {
+    samples: string[];
+    trainText: string;
+    trainingMethod: TrainingMethod;
+    snapshot: ModelSnapshot;
+    logs: LogEntry[];
+    status: DiskWarehouseStatus;
+  };
+}
+
+export async function importModelToServer(
+  file: File
+): Promise<ServerEngineMutationResponse> {
+  const isZip = file.name.toLowerCase().endsWith('.zip');
+  let body: { filename: string; fileBase64?: string; jsonText?: string };
+  if (isZip) {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    body = { filename: file.name, fileBase64: uint8ToBase64Chunked(buf) };
+  } else {
+    body = { filename: file.name, jsonText: await file.text() };
+  }
+  const res = await fetch('/api/engine/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerEngineMutationResponse;
+}
+
+export async function resetServerEngine(): Promise<ServerEngineMutationResponse> {
+  const res = await fetch('/api/engine/reset', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerEngineMutationResponse;
+}
+
+export async function clearServerChat(): Promise<{
+  messages: MemoryMessage[];
+  snapshot: ModelSnapshot;
+  logs: LogEntry[];
+  status: DiskWarehouseStatus;
+}> {
+  const res = await fetch('/api/engine/chat/clear', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as {
+    messages: MemoryMessage[];
+    snapshot: ModelSnapshot;
+    logs: LogEntry[];
+    status: DiskWarehouseStatus;
+  };
+}
+
+export async function clearServerLogs(): Promise<{
+  logs: LogEntry[];
+  status: DiskWarehouseStatus;
+}> {
+  const res = await fetch('/api/engine/logs/clear', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as {
+    logs: LogEntry[];
+    status: DiskWarehouseStatus;
+  };
+}
+
+export async function appendServerLogRemote(
+  message: string,
+  level: LogEntry['level'] = 'info'
+): Promise<{ logs: LogEntry[] }> {
+  const res = await fetch('/api/engine/log', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, level }),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as { logs: LogEntry[] };
+}
+
+export async function saveBlueprintOnServer(
+  config: NetworkArchitectureConfig,
+  assessment: ArchitectureScaleAssessment
+): Promise<{
+  ok: boolean;
+  filename: string;
+  sizeBytes: number;
+  status: DiskWarehouseStatus;
+  logs: LogEntry[];
+}> {
+  const res = await fetch('/api/engine/blueprint', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ config, assessment }),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as {
+    ok: boolean;
+    filename: string;
+    sizeBytes: number;
+    status: DiskWarehouseStatus;
+    logs: LogEntry[];
+  };
+}
+
+export async function saveWarehouseNowOnServer(
+  format?: WarehouseFormatId,
+  includeZip = false
+): Promise<{
+  ok: boolean;
+  durationMs: number;
+  status: DiskWarehouseStatus;
+  logs: LogEntry[];
+}> {
+  const res = await fetch('/api/warehouse/save-now', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ format, includeZip }),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as {
+    ok: boolean;
+    durationMs: number;
+    status: DiskWarehouseStatus;
+    logs: LogEntry[];
+  };
+}
+
+export async function reloadWarehouseNowOnServer(): Promise<ServerBootstrapPayload> {
+  const res = await fetch('/api/warehouse/reload-now', { method: 'POST' });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerBootstrapPayload;
+}
+
+export async function saveZipNowOnServer(
+  format: WarehouseFormatId,
+  filename?: string
+): Promise<{
+  ok: boolean;
+  filename: string;
+  sizeBytes: number;
+  status: DiskWarehouseStatus;
+  logs: LogEntry[];
+}> {
+  const res = await fetch('/api/warehouse/zips/save-now', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ format, filename }),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as {
+    ok: boolean;
+    filename: string;
+    sizeBytes: number;
+    status: DiskWarehouseStatus;
+    logs: LogEntry[];
+  };
+}
+
+export async function restoreZipOnServer(
+  filename: string
+): Promise<ServerEngineMutationResponse> {
+  const res = await fetch('/api/warehouse/zips/restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename }),
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  return (await res.json()) as ServerEngineMutationResponse;
+}
+

@@ -10,7 +10,6 @@ import { TopBar } from './components/TopBar';
 import { TrainingGuidePanel } from './components/TrainingGuidePanel';
 import { TrainingStudio } from './components/TrainingStudio';
 import {
-  buildThinkingSteps,
   clampMaxRepeats,
   clampRounds,
   clampSlots,
@@ -19,41 +18,47 @@ import {
   DEFAULT_TRAINING_METHOD,
   detectMatchingAutoProfile,
   formatBytesCompact,
-  formatCompactCountAr,
-  LikeMeEngine,
-  parseImportedModelFile,
-  type ParsedImportedModelResult,
 } from './engine/likeMeEngine';
 import {
-  clearAppStateDiskFolder,
+  appendServerLogRemote,
+  bootstrapServerEngine,
   clearDiskWarehouse,
   clearReportsDiskFolder,
+  clearServerChat,
+  clearServerLogs,
   clearTrainingDiskFolder,
   deleteZipArchiveFromProjectFolder,
   getDefaultZipFilename,
-  getDiskWarehouseStatus,
-  loadAppStateFromDiskFolder,
-  loadFromDiskWarehouse,
-  loadTrainingFromDiskFolder,
-  loadZipArchiveFromProjectFolder,
+  getServerTrainingStatus,
+  importModelToServer,
   previewAppStateDiskFile,
   previewDiskWarehouseFile,
   previewReportDiskFile,
   previewTrainingDiskFile,
-  saveAppStateToDiskFolder,
+  reloadWarehouseNowOnServer,
+  requestServerDpoCandidate,
+  resetServerEngine,
+  restoreZipOnServer,
+  runServerEvolution,
+  saveBlueprintOnServer,
   saveReportToDiskFolder,
-  saveTrainingToDiskFolder,
-  saveZipArchiveToProjectFolder,
-  saveZipBlobToProjectFolder,
-  syncEngineToDiskWarehouse,
+  saveWarehouseNowOnServer,
+  saveZipNowOnServer,
+  selectServerDpoWinner,
+  sendServerChat,
+  sendServerRlhf,
+  stageServerReplaySamples,
+  startServerTraining,
+  stopServerTraining,
+  triggerServerPulse,
+  updateServerConfig,
+  type ServerBootstrapPayload,
 } from './services/diskWarehouse';
 import { ModelAutoProfileBar } from './components/ModelAutoProfileBar';
 import { EnterpriseB2BSection } from './components/EnterpriseB2BSection';
 import { QualityCertificateModal } from './components/QualityCertificateModal';
 import type {
-  AppWorkspaceSettings,
   ArchitectureScaleAssessment,
-  DecodingMethod,
   DecodingOptions,
   DiskWarehouseStatus,
   GenerationMode,
@@ -65,15 +70,12 @@ import type {
   NetworkArchitectureConfig,
   NetworkPhase,
   NetworkTelemetry,
-  ReplyStrategy,
-  TrainingDiskConfig,
   TrainingMethod,
   TrainingProgress,
   WarehouseFormatId,
   WordRepetitionMode,
 } from './types/model';
 import { DICTIONARIES, type AppLanguage } from './types/i18n';
-import type { WorkerOutgoingMessage } from './workers/trainingWorker';
 
 function formatNow(): string {
   const now = new Date();
@@ -84,15 +86,101 @@ function formatNow(): string {
   });
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+const INITIAL_TELEMETRY: NetworkTelemetry = {
+  initialized: false,
+  stepId: 0,
+  activeTokens: [],
+  layerEnergies: [0, 0, 0, 0],
+  edgeMatrices: [],
+  attentionTokens: [],
+  attentionMatrix: [],
+  topPredictions: [],
+  autoUpdatedSlots: [],
+};
+
+const INITIAL_SNAPSHOT: ModelSnapshot = {
+  vocabCount: 0,
+  slots: 50000,
+  perWordSlots: 50000,
+  totalWordSlotCapacity: 0,
+  activeWordSlotsCount: 0,
+  sharedTransformerWeights: 0,
+  rounds: 1,
+  totalWeights: 0,
+  totalTrain: 0,
+  repeatedWordUpdates: 0,
+  lastLoss: null,
+  lossHistory: [],
+  memoryCount: 0,
+  examplesCount: 0,
+  transitionsCount: 0,
+  dim: 64,
+  contextLength: 64,
+  hiddenDim: 256,
+  layersCount: 4,
+  numHeads: 4,
+  subwordBuckets: 256,
+  wordRepetitionMode: 'unique',
+  maxRepeatsPerWord: 3,
+  uniqueBaseWordsCount: 0,
+  repeatedVariantsCount: 0,
+  replyCapacityTier: 'نموذج فارغ — في انتظار التدريب',
+  replyIntelligencePercent: 0,
+  activeTrainingMethod: DEFAULT_TRAINING_METHOD,
+  onlineLearningEnabled: true,
+  rlhfFeedbackCount: 0,
+  dpoPairsCount: 0,
+  warehouseStats: {
+    storedSparseWeights: 0,
+    prunedWeakWeights: 0,
+    pruneThreshold: 0.015,
+    denseEquivalentCount: 0,
+    estimatedSparseBytes: 0,
+    estimatedDenseBytes: 0,
+    graphNodesCount: 0,
+    graphEdgesCount: 0,
+    ragDocsCount: 0,
+    curriculumShardsCount: 0,
+    replayBufferCount: 0,
+    alignmentPairsCount: 0,
+  },
+  selfReport: {
+    selfRecognized: false,
+    autoEvolveEnabled: true,
+    evolutionCycles: 0,
+    skillLevel: 0,
+    weakExamplesCount: 0,
+    topWords: [],
+    learningGaps: [],
+    lastSelfAction: 'في انتظار التدريب الأول لاكتساب القدرة على التطوير الذاتي',
+    selfIdentitySummary:
+      'نموذج ذكاء اصطناعي فارغ — يشتغل في خلفية السيرفر لحفظ سرعة الواجهة.',
+    cognitiveReport: {
+      overallIndex: 0,
+      cognitiveTier: 'dormant',
+      metrics: [
+        { id: 'ego', score: 0, driverSummary: '0 كلمات مرمّزة' },
+        { id: 'consciousness', score: 0, driverSummary: '0 جلسات تطور' },
+        { id: 'perception', score: 0, driverSummary: '0 أمثلة' },
+        { id: 'thinking', score: 0, driverSummary: '4 طبقات' },
+        { id: 'analysis', score: 0, driverSummary: '0 خطوات' },
+        { id: 'reasoning', score: 0, driverSummary: '0 روابط' },
+        { id: 'deduction', score: 0, driverSummary: '0 معامِلات' },
+        { id: 'selfCorrection', score: 0, driverSummary: '0 تقييمات' },
+      ],
+      capabilities: [],
+      skills: [],
+      learnedLanguages: [],
+      languageDialogueLevel: 0,
+      translationLevel: 0,
+      queryComprehensionLevel: 0,
+      strengthsSummary: 'لم يبدأ التدريب بعد.',
+      limitsSummary: 'النموذج فارغ حالياً — درّبه في استوديو التدريب.',
+    },
+  },
+};
 
 export default function App() {
-  const engineRef = useRef<LikeMeEngine>(new LikeMeEngine());
-  const shouldStopRef = useRef<boolean>(false);
-  const workerRef = useRef<Worker | null>(null);
-
   const [persona, setPersona] = useState<string>(DEFAULT_PERSONA);
   const [generationMode, setGenerationMode] =
     useState<GenerationMode>('adaptive');
@@ -121,26 +209,17 @@ export default function App() {
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [diskStatus, setDiskStatus] = useState<DiskWarehouseStatus | null>(null);
   const [isDiskSyncing, setIsDiskSyncing] = useState<boolean>(false);
-  const diskSyncTimerRef = useRef<number | null>(null);
-  const trainingSyncTimerRef = useRef<number | null>(null);
-  const appStateSyncTimerRef = useRef<number | null>(null);
-  const hasHydratedDiskRef = useRef<boolean>(false);
-  const skipNextTrainingAutoSyncRef = useRef<boolean>(false);
 
-  const [snapshot, setSnapshot] = useState<ModelSnapshot>(() =>
-    engineRef.current.getSnapshot(0)
-  );
+  const [snapshot, setSnapshot] = useState<ModelSnapshot>(INITIAL_SNAPSHOT);
   const [examples, setExamples] = useState<LearnedExample[]>([]);
-  const [telemetry, setTelemetry] = useState<NetworkTelemetry>(
-    () => engineRef.current.lastTelemetry
-  );
+  const [telemetry, setTelemetry] = useState<NetworkTelemetry>(INITIAL_TELEMETRY);
   const [networkPhase, setNetworkPhase] = useState<NetworkPhase>('idle');
 
   const [logs, setLogs] = useState<LogEntry[]>(() => [
     {
       id: 'init',
       timestamp: formatNow(),
-      message: 'منصة الذكاء الاصطناعي الفائق جاهزة — فارغة تماماً — درّبها أنت — قانون: وزن فقط',
+      message: 'جارٍ الاتصال بمحرك خلفية السيرفر لتحميل النموذج والأوزان...',
       level: 'info',
     },
   ]);
@@ -156,8 +235,13 @@ export default function App() {
     currentLoss: null,
   });
 
+  const pollTimerRef = useRef<number | null>(null);
+  const pollInFlightRef = useRef<boolean>(false);
+  const configDebounceRef = useRef<number | null>(null);
+  const pendingConfigPatchRef = useRef<Record<string, unknown>>({});
+
   const appendLog = useCallback(
-    (message: string, level: LogEntry['level'] = 'info') => {
+    (message: string, level: LogEntry['level'] = 'info', syncToServer = false) => {
       setLogs((prev) => {
         const next: LogEntry[] = [
           ...prev,
@@ -170,574 +254,310 @@ export default function App() {
         ];
         return next.length > 150 ? next.slice(-150) : next;
       });
+      if (syncToServer) {
+        void appendServerLogRemote(message, level).catch(() => {});
+      }
     },
     []
   );
 
-  const syncModelState = useCallback((memoryCountOverride?: number) => {
-    const engine = engineRef.current;
-    setSnapshot(
-      engine.getSnapshot(
-        memoryCountOverride !== undefined ? memoryCountOverride : 0
-      )
-    );
-    setExamples([...engine.examples]);
-    setTelemetry({ ...engine.lastTelemetry });
+  const stopPollingServerTraining = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+    pollInFlightRef.current = false;
   }, []);
 
-  const persistTrainingFolder = useCallback(
-    async (options?: {
-      trainTextOverride?: string;
-      configOverride?: Partial<Omit<TrainingDiskConfig, 'savedAt'>>;
-      announce?: boolean;
-    }) => {
-      const engine = engineRef.current;
-      const targetText = options?.trainTextOverride ?? trainText;
-      const config: TrainingDiskConfig = {
-        slots: clampSlots(options?.configOverride?.slots ?? slots),
-        rounds: clampRounds(options?.configOverride?.rounds ?? rounds),
-        wordRepetitionMode:
-          options?.configOverride?.wordRepetitionMode ?? wordRepetitionMode,
-        maxRepeatsPerWord: clampMaxRepeats(
-          options?.configOverride?.maxRepeatsPerWord ?? maxRepeatsPerWord
-        ),
-        trainingMethod:
-          options?.configOverride?.trainingMethod ?? trainingMethod,
-        onlineLearningEnabled:
-          options?.configOverride?.onlineLearningEnabled ?? onlineLearningEnabled,
-        savedAt: new Date().toISOString(),
-      };
-      const res = await saveTrainingToDiskFolder(engine, targetText, config);
-      if (res.status) {
-        setDiskStatus(res.status);
-      }
-      if (options?.announce) {
-        if (res.ok) {
-          appendLog(
-            `تم حفظ بيانات التدريب والشرائح في مجلد src/training/ (${res.status?.trainingFiles.length ?? 0} ملف · ${res.durationMs ?? 0}ms).`,
-            'success'
-          );
-        } else {
-          appendLog('تعذر حفظ مجلد التدريب المحلي src/training/.', 'error');
-        }
-      }
-      return res;
-    },
-    [
-      appendLog,
-      maxRepeatsPerWord,
-      onlineLearningEnabled,
-      rounds,
-      slots,
-      trainText,
-      trainingMethod,
-      wordRepetitionMode,
-    ]
-  );
-
-  const scheduleTrainingSync = useCallback(
-    (delayMs = 450) => {
-      if (trainingSyncTimerRef.current !== null) {
-        window.clearTimeout(trainingSyncTimerRef.current);
-      }
-      trainingSyncTimerRef.current = window.setTimeout(() => {
-        trainingSyncTimerRef.current = null;
-        void persistTrainingFolder();
-      }, delayMs);
-    },
-    [persistTrainingFolder]
-  );
-
-  const persistToDiskWarehouse = useCallback(
-    async (
-      options?: {
-        format?: WarehouseFormatId;
-        personaOverride?: string;
-        messagesOverride?: MemoryMessage[];
-        announce?: boolean;
-        includeZip?: boolean;
-      }
-    ) => {
-      const engine = engineRef.current;
-      if (engine.vocab.length === 0 && engine.examples.length === 0) return;
-      const targetFormat =
-        options?.format ?? diskStatus?.warehouseFormat ?? 'gemini4_hydrogen';
-      const targetPersona = options?.personaOverride ?? persona;
-      const targetMessages = options?.messagesOverride ?? messages;
-      setIsDiskSyncing(true);
-      try {
-        const res = await syncEngineToDiskWarehouse(
-          engine,
-          targetPersona,
-          targetMessages,
-          targetFormat
-        );
-        let latestStatus = res.status;
-
-        if (res.diskAvailable) {
-          const trainRes = await saveTrainingToDiskFolder(engine, trainText, {
-            slots: clampSlots(engine.slots),
-            rounds: clampRounds(engine.rounds),
-            wordRepetitionMode: engine.wordRepetitionMode,
-            maxRepeatsPerWord: clampMaxRepeats(engine.maxRepeatsPerWord),
-            trainingMethod: engine.trainingMethod,
-            onlineLearningEnabled: engine.onlineLearningEnabled,
-            savedAt: new Date().toISOString(),
-          });
-          if (trainRes.status) {
-            latestStatus = trainRes.status;
-          }
-        }
-
-        const shouldWriteZip = options?.includeZip ?? Boolean(options?.announce);
-        if (shouldWriteZip && res.diskAvailable) {
-          const zipRes = await saveZipArchiveToProjectFolder(
-            engine,
-            targetPersona,
-            targetMessages,
-            targetFormat
-          );
-          if (zipRes.status) {
-            latestStatus = zipRes.status;
-          }
-        }
-
-        if (latestStatus) {
-          setDiskStatus(latestStatus);
-        }
-        if (options?.announce && res.ok) {
-          appendLog(
-            `تم حفظ المخزن في src/warehouse/ والتدريب في src/training/ وحزمة ZIP داخل src/warehouse-zips/ (${latestStatus?.filesCount ?? 0} ملف · ${formatBytesCompact(latestStatus?.totalDiskBytes ?? 0)} · ${res.durationMs ?? 0}ms).`,
-            'success'
-          );
-        }
-      } finally {
-        setIsDiskSyncing(false);
-      }
-    },
-    [appendLog, diskStatus?.warehouseFormat, messages, persona, trainText]
-  );
-
-  const scheduleDiskSync = useCallback(
-    (
-      personaOverride?: string,
-      messagesOverride?: MemoryMessage[],
-      delayMs = 450
-    ) => {
-      if (diskSyncTimerRef.current !== null) {
-        window.clearTimeout(diskSyncTimerRef.current);
-      }
-      diskSyncTimerRef.current = window.setTimeout(() => {
-        diskSyncTimerRef.current = null;
-        void persistToDiskWarehouse({
-          personaOverride,
-          messagesOverride,
-        });
-      }, delayMs);
-    },
-    [persistToDiskWarehouse]
-  );
-
-  const persistAppStateFolder = useCallback(async () => {
-    const engine = engineRef.current;
-    const settings: AppWorkspaceSettings = {
-      lang,
-      persona,
-      generationMode,
-      decodingOptions,
-      architecture: {
-        dim: engine.dim,
-        numHeads: engine.numHeads,
-        layersCount: engine.layersCount,
-        hiddenDim: engine.hiddenDim,
-        contextLength: engine.contextLength,
-        subwordBuckets: engine.subwordBuckets,
-      },
-      autoEvolveEnabled: engine.autoEvolveEnabled,
-      strictGroundingEnabled: engine.strictGroundingEnabled,
-      slots: clampSlots(slots),
-      rounds: clampRounds(rounds),
-      wordRepetitionMode,
-      maxRepeatsPerWord: clampMaxRepeats(maxRepeatsPerWord),
-      trainingMethod,
-      onlineLearningEnabled,
-      updatedAt: new Date().toISOString(),
-    };
-    const res = await saveAppStateToDiskFolder({
-      settings,
-      messages,
-      logs,
-    });
-    if (res.status) {
-      setDiskStatus(res.status);
-    }
-  }, [
-    decodingOptions,
-    generationMode,
-    lang,
-    logs,
-    maxRepeatsPerWord,
-    messages,
-    onlineLearningEnabled,
-    persona,
-    rounds,
-    slots,
-    trainingMethod,
-    wordRepetitionMode,
-  ]);
-
-  const scheduleAppStateSync = useCallback(
-    (delayMs = 450) => {
-      if (appStateSyncTimerRef.current !== null) {
-        window.clearTimeout(appStateSyncTimerRef.current);
-      }
-      appStateSyncTimerRef.current = window.setTimeout(() => {
-        appStateSyncTimerRef.current = null;
-        void persistAppStateFolder();
-      }, delayMs);
-    },
-    [persistAppStateFolder]
-  );
-
-  const applyLoadedDiskWarehouse = useCallback(
-    (announceEmpty = false) => {
-      hasHydratedDiskRef.current = false;
+  const startPollingServerTraining = useCallback(() => {
+    stopPollingServerTraining();
+    pollTimerRef.current = window.setInterval(() => {
+      if (pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
       void (async () => {
         try {
-          const [loaded, trainLoaded, appStateLoaded] = await Promise.all([
-            loadFromDiskWarehouse(),
-            loadTrainingFromDiskFolder(),
-            loadAppStateFromDiskFolder(),
-          ]);
-
-          const latestStatus =
-            appStateLoaded.status ?? trainLoaded.status ?? loaded.status;
-          if (latestStatus) {
-            setDiskStatus(latestStatus);
-          } else if (
-            !loaded.diskAvailable &&
-            !trainLoaded.diskAvailable &&
-            !appStateLoaded.diskAvailable
-          ) {
-            const st = await getDiskWarehouseStatus();
-            setDiskStatus(st);
-            return;
+          const res = await getServerTrainingStatus();
+          setProgress(res.progress);
+          setSnapshot(res.snapshot);
+          setTelemetry(res.telemetry);
+          setLogs(res.logs);
+          setDiskStatus(res.status);
+          if (res.examples) {
+            setExamples(res.examples);
           }
-
-          const engine = engineRef.current;
-
-          if (appStateLoaded.exists && appStateLoaded.settings) {
-            const st = appStateLoaded.settings;
-            if (typeof st.lang === 'string' && st.lang in DICTIONARIES) {
-              setLang(st.lang as AppLanguage);
-            }
-            if (
-              st.generationMode === 'gemini4_hydrogen' ||
-              st.generationMode === 'adaptive' ||
-              st.generationMode === 'generative' ||
-              st.generationMode === 'weight_only'
-            ) {
-              setGenerationMode(st.generationMode);
-            }
-            if (st.decodingOptions && typeof st.decodingOptions === 'object') {
-              setDecodingOptions((prev) => ({
-                ...prev,
-                ...st.decodingOptions,
-              }));
-            }
-            if (typeof st.persona === 'string' && st.persona.trim().length > 0) {
-              setPersona(st.persona);
-            }
-            if (typeof st.autoEvolveEnabled === 'boolean') {
-              engine.autoEvolveEnabled = st.autoEvolveEnabled;
-            }
-            if (typeof st.strictGroundingEnabled === 'boolean') {
-              engine.strictGroundingEnabled = st.strictGroundingEnabled;
-            }
+          if (!res.progress.active) {
+            stopPollingServerTraining();
+            window.setTimeout(() => setNetworkPhase('idle'), 350);
           }
-
-          if (trainLoaded.exists && typeof trainLoaded.corpusText === 'string') {
-            if (trainLoaded.corpusText.length > 0 || announceEmpty) {
-              setTrainText(trainLoaded.corpusText);
-            }
-          }
-
-          let restoredMsgCount = 0;
-          if (loaded.exists && loaded.state) {
-            engine.hydrateState(loaded.state);
-            if (loaded.persona) {
-              setPersona(loaded.persona);
-            }
-            if (
-              appStateLoaded.exists &&
-              Array.isArray(appStateLoaded.messages)
-            ) {
-              setMessages(appStateLoaded.messages);
-              restoredMsgCount = appStateLoaded.messages.length;
-            } else if (Array.isArray(loaded.memory)) {
-              const restoredMsgs: MemoryMessage[] = loaded.memory.map(
-                (item, idx) => ({
-                  id: `disk-${Date.now()}-${idx}`,
-                  role: item.role === 'user' ? 'user' : 'ai',
-                  text: item.text,
-                  timestamp: formatNow(),
-                })
-              );
-              setMessages(restoredMsgs);
-              restoredMsgCount = restoredMsgs.length;
-            }
-            setSlots(engine.slots);
-            setRounds(engine.rounds);
-            setWordRepetitionMode(engine.wordRepetitionMode);
-            setMaxRepeatsPerWord(engine.maxRepeatsPerWord);
-            setTrainingMethod(engine.trainingMethod);
-            setOnlineLearningEnabled(engine.onlineLearningEnabled);
-            syncModelState(restoredMsgCount);
-          } else {
-            if (
-              appStateLoaded.exists &&
-              appStateLoaded.settings?.architecture &&
-              typeof appStateLoaded.settings.architecture === 'object'
-            ) {
-              engine.setArchitectureConfig(appStateLoaded.settings.architecture);
-            }
-            const fallbackCfg =
-              trainLoaded.config ?? appStateLoaded.settings ?? null;
-            if (fallbackCfg) {
-              if (typeof fallbackCfg.slots === 'number') {
-                const s = clampSlots(fallbackCfg.slots);
-                setSlots(s);
-                engine.setSlotsPerWord(s);
-              }
-              if (typeof fallbackCfg.rounds === 'number') {
-                const r = clampRounds(fallbackCfg.rounds);
-                setRounds(r);
-                engine.rounds = r;
-              }
-              if (
-                fallbackCfg.wordRepetitionMode === 'unique' ||
-                fallbackCfg.wordRepetitionMode === 'allow_repeat'
-              ) {
-                setWordRepetitionMode(fallbackCfg.wordRepetitionMode);
-                engine.wordRepetitionMode = fallbackCfg.wordRepetitionMode;
-              }
-              if (typeof fallbackCfg.maxRepeatsPerWord === 'number') {
-                const m = clampMaxRepeats(fallbackCfg.maxRepeatsPerWord);
-                setMaxRepeatsPerWord(m);
-                engine.maxRepeatsPerWord = m;
-              }
-              if (fallbackCfg.trainingMethod) {
-                setTrainingMethod(fallbackCfg.trainingMethod);
-                engine.trainingMethod = fallbackCfg.trainingMethod;
-              }
-              if (typeof fallbackCfg.onlineLearningEnabled === 'boolean') {
-                setOnlineLearningEnabled(fallbackCfg.onlineLearningEnabled);
-                engine.onlineLearningEnabled = fallbackCfg.onlineLearningEnabled;
-              }
-            }
-            if (
-              appStateLoaded.exists &&
-              Array.isArray(appStateLoaded.messages)
-            ) {
-              setMessages(appStateLoaded.messages);
-              restoredMsgCount = appStateLoaded.messages.length;
-            }
-            syncModelState(restoredMsgCount);
-            if (announceEmpty) {
-              appendLog('مجلد المخزن المحلي src/warehouse/ جاهز وفارغ حالياً.', 'info');
-            }
-          }
-
-          if (
-            appStateLoaded.exists &&
-            Array.isArray(appStateLoaded.logs) &&
-            appStateLoaded.logs.length > 0
-          ) {
-            setLogs(appStateLoaded.logs.slice(-150));
-          } else {
-            if (loaded.exists && loaded.state) {
-              appendLog(
-                `تم تحميل النموذج والأوزان تلقائياً من مجلد src/warehouse/ (${engine.vocab.length} كلمة · ${engine.examples.length} مثال).`,
-                'success'
-              );
-            }
-            if (
-              trainLoaded.exists &&
-              (trainLoaded.corpusText?.trim().length ?? 0) > 0
-            ) {
-              appendLog(
-                'تم استعادة نصوص وإعدادات التدريب تلقائياً من مجلد src/training/.',
-                'info'
-              );
-            }
-          }
+        } catch {
+          // Keep polling if transient timeout
         } finally {
-          window.setTimeout(() => {
-            hasHydratedDiskRef.current = true;
-          }, 80);
+          pollInFlightRef.current = false;
         }
       })();
+    }, 180);
+  }, [stopPollingServerTraining]);
+
+  const applyBootstrapPayload = useCallback(
+    (data: ServerBootstrapPayload) => {
+      setSnapshot(data.snapshot);
+      setTelemetry(data.telemetry);
+      setExamples(data.examples);
+      setDiskStatus(data.status);
+      if (data.lang in DICTIONARIES) {
+        setLang(data.lang);
+      }
+      setPersona(data.persona);
+      setGenerationMode(data.generationMode);
+      setDecodingOptions(data.decodingOptions);
+      setTrainText(data.trainText);
+      setSlots(data.slots);
+      setRounds(data.rounds);
+      setWordRepetitionMode(data.wordRepetitionMode);
+      setMaxRepeatsPerWord(data.maxRepeatsPerWord);
+      setTrainingMethod(data.trainingMethod);
+      setOnlineLearningEnabled(data.onlineLearningEnabled);
+      setMessages(data.messages);
+      setLogs(data.logs);
+      setProgress(data.progress);
+      if (data.progress.active) {
+        setNetworkPhase('training');
+        startPollingServerTraining();
+      } else {
+        setNetworkPhase('idle');
+      }
     },
-    [appendLog, syncModelState]
+    [startPollingServerTraining]
   );
 
   useEffect(() => {
-    applyLoadedDiskWarehouse(false);
+    let active = true;
+    void (async () => {
+      try {
+        const data = await bootstrapServerEngine();
+        if (!active) return;
+        applyBootstrapPayload(data);
+      } catch {
+        if (!active) return;
+        appendLog('تعذر الاتصال بخلفية السيرفر (/api/engine/bootstrap).', 'error');
+      }
+    })();
+
     return () => {
-      if (diskSyncTimerRef.current !== null) {
-        window.clearTimeout(diskSyncTimerRef.current);
-      }
-      if (trainingSyncTimerRef.current !== null) {
-        window.clearTimeout(trainingSyncTimerRef.current);
-      }
-      if (appStateSyncTimerRef.current !== null) {
-        window.clearTimeout(appStateSyncTimerRef.current);
+      active = false;
+      stopPollingServerTraining();
+      if (configDebounceRef.current !== null) {
+        window.clearTimeout(configDebounceRef.current);
       }
     };
-  }, [applyLoadedDiskWarehouse]);
+  }, [appendLog, applyBootstrapPayload, stopPollingServerTraining]);
 
-  useEffect(() => {
-    if (!hasHydratedDiskRef.current || progress.active) return;
-    if (skipNextTrainingAutoSyncRef.current) {
-      skipNextTrainingAutoSyncRef.current = false;
-      return;
-    }
-    scheduleTrainingSync(450);
-  }, [
-    trainText,
-    slots,
-    rounds,
-    wordRepetitionMode,
-    maxRepeatsPerWord,
-    trainingMethod,
-    onlineLearningEnabled,
-    progress.active,
-    scheduleTrainingSync,
-  ]);
+  const flushConfigToServer = useCallback(
+    async (immediatePatch?: Parameters<typeof updateServerConfig>[0]) => {
+      const merged = {
+        ...pendingConfigPatchRef.current,
+        ...(immediatePatch ?? {}),
+      } as Parameters<typeof updateServerConfig>[0];
+      pendingConfigPatchRef.current = {};
+      if (Object.keys(merged).length === 0) return;
+      try {
+        const res = await updateServerConfig(merged);
+        setSnapshot(res.snapshot);
+        setTelemetry(res.telemetry);
+        setExamples(res.examples);
+        if (res.messages) setMessages(res.messages);
+        if (res.logs) setLogs(res.logs);
+        if (res.status) setDiskStatus(res.status);
+        if (res.resetWeights) {
+          setIsThinking(false);
+          setActiveThinking(null);
+          setNetworkPhase('idle');
+        }
+      } catch {
+        appendLog('تعذر مزامنة الإعدادات مع خلفية السيرفر.', 'error');
+      }
+    },
+    [appendLog]
+  );
 
-  useEffect(() => {
-    if (!hasHydratedDiskRef.current || progress.active) return;
-    scheduleAppStateSync(450);
-  }, [
-    lang,
-    persona,
-    generationMode,
-    decodingOptions,
-    snapshot.dim,
-    snapshot.numHeads,
-    snapshot.layersCount,
-    snapshot.hiddenDim,
-    snapshot.contextLength,
-    snapshot.subwordBuckets,
-    snapshot.selfReport.autoEvolveEnabled,
-    slots,
-    rounds,
-    wordRepetitionMode,
-    maxRepeatsPerWord,
-    trainingMethod,
-    onlineLearningEnabled,
-    messages,
-    logs,
-    progress.active,
-    scheduleAppStateSync,
-  ]);
+  const scheduleConfigSync = useCallback(
+    (patch: Parameters<typeof updateServerConfig>[0], delayMs = 280) => {
+      pendingConfigPatchRef.current = {
+        ...pendingConfigPatchRef.current,
+        ...patch,
+      };
+      if (configDebounceRef.current !== null) {
+        window.clearTimeout(configDebounceRef.current);
+      }
+      configDebounceRef.current = window.setTimeout(() => {
+        configDebounceRef.current = null;
+        void flushConfigToServer();
+      }, delayMs);
+    },
+    [flushConfigToServer]
+  );
+
+  const handleLanguageChange = (nextLang: AppLanguage) => {
+    setLang(nextLang);
+    void flushConfigToServer({ lang: nextLang });
+  };
+
+  const handlePersonaChange = (nextPersona: string) => {
+    setPersona(nextPersona);
+    scheduleConfigSync({ persona: nextPersona }, 300);
+  };
+
+  const handleGenerationModeChange = (mode: GenerationMode) => {
+    setGenerationMode(mode);
+    void flushConfigToServer({ generationMode: mode });
+  };
+
+  const handleDecodingOptionsChange = (opts: DecodingOptions) => {
+    setDecodingOptions(opts);
+    scheduleConfigSync({ decodingOptions: opts }, 200);
+  };
+
+  const handleTrainTextChange = (text: string) => {
+    setTrainText(text);
+    scheduleConfigSync({ trainText: text }, 320);
+  };
 
   const handleSlotsChange = (raw: number) => {
     setSlots(raw);
     if (!Number.isNaN(raw) && raw >= 100 && raw <= 1000000) {
-      engineRef.current.setSlotsPerWord(Math.floor(raw));
-      setSnapshot(engineRef.current.getSnapshot(messages.length));
+      scheduleConfigSync({ slots: Math.floor(raw) }, 220);
     }
   };
 
   const handleRoundsChange = (raw: number) => {
     setRounds(raw);
     if (!Number.isNaN(raw) && raw >= 1 && raw <= 1000) {
-      engineRef.current.rounds = Math.floor(raw);
-      setSnapshot(engineRef.current.getSnapshot(messages.length));
+      scheduleConfigSync({ rounds: Math.floor(raw) }, 220);
     }
   };
 
   const handleWordRepetitionModeChange = (mode: WordRepetitionMode) => {
     if (progress.active) return;
     setWordRepetitionMode(mode);
-    engineRef.current.setWordRepetitionPolicy(mode, maxRepeatsPerWord);
-    setSnapshot(engineRef.current.getSnapshot(messages.length));
-    appendLog(
-      mode === 'unique'
-        ? 'تم ضبط سياسة القاموس: كلمة واحدة فقط مع تحديث خانات الوزن ومنع التكرار.'
-        : `تم ضبط سياسة القاموس: السماح بالتكرار السياقي حتى ${clampMaxRepeats(maxRepeatsPerWord)} نسخ لكل كلمة لتحسين الرد.`,
-      'info'
-    );
+    void flushConfigToServer({
+      wordRepetitionMode: mode,
+      maxRepeatsPerWord: clampMaxRepeats(maxRepeatsPerWord),
+      logMessage:
+        mode === 'unique'
+          ? 'تم ضبط سياسة القاموس: كلمة واحدة فقط مع تحديث خانات الوزن ومنع التكرار.'
+          : `تم ضبط سياسة القاموس: السماح بالتكرار السياقي حتى ${clampMaxRepeats(maxRepeatsPerWord)} نسخ لكل كلمة لتحسين الرد.`,
+      logLevel: 'info',
+    });
   };
 
   const handleMaxRepeatsChange = (raw: number) => {
     if (progress.active) return;
     setMaxRepeatsPerWord(raw);
     if (!Number.isNaN(raw) && raw >= 2 && raw <= 50) {
-      const clamped = clampMaxRepeats(raw);
-      engineRef.current.setWordRepetitionPolicy(wordRepetitionMode, clamped);
-      setSnapshot(engineRef.current.getSnapshot(messages.length));
+      scheduleConfigSync({ maxRepeatsPerWord: clampMaxRepeats(raw) }, 220);
     }
   };
 
   const handleTrainingMethodChange = (method: TrainingMethod) => {
     if (progress.active) return;
     setTrainingMethod(method);
-    engineRef.current.trainingMethod = method;
-    setSnapshot(engineRef.current.getSnapshot(messages.length));
-    appendLog(
-      `تم اختيار طريقة التدريب: ${t.trainingMethodNames[method]} (${t.trainingMethodWeightEffects[method]}).`,
-      'info'
-    );
+    void flushConfigToServer({
+      trainingMethod: method,
+      logMessage: `تم اختيار طريقة التدريب: ${t.trainingMethodNames[method]} (${t.trainingMethodWeightEffects[method]}).`,
+      logLevel: 'info',
+    });
   };
 
   const handleToggleOnlineLearning = () => {
     if (progress.active) return;
     const next = !onlineLearningEnabled;
     setOnlineLearningEnabled(next);
-    engineRef.current.onlineLearningEnabled = next;
-    setSnapshot(engineRef.current.getSnapshot(messages.length));
-    appendLog(
-      next ? t.onlineLearningActiveDesc : t.onlineLearningPausedDesc,
-      next ? 'info' : 'warn'
-    );
+    void flushConfigToServer({
+      onlineLearningEnabled: next,
+      logMessage: next ? t.onlineLearningActiveDesc : t.onlineLearningPausedDesc,
+      logLevel: next ? 'info' : 'warn',
+    });
   };
 
   const handleApplyArchitecture = (nextConfig: NetworkArchitectureConfig) => {
     if (progress.active) return;
-    const engine = engineRef.current;
-    const { config, resetWeights } = engine.setArchitectureConfig(nextConfig);
-    if (resetWeights) {
+    const archWillReset =
+      (snapshot.vocabCount > 0 || snapshot.sharedTransformerWeights > 0) &&
+      (nextConfig.dim !== snapshot.dim ||
+        nextConfig.layersCount !== snapshot.layersCount ||
+        nextConfig.hiddenDim !== snapshot.hiddenDim ||
+        nextConfig.subwordBuckets !== snapshot.subwordBuckets ||
+        nextConfig.contextLength !== snapshot.contextLength);
+
+    void flushConfigToServer({
+      architecture: nextConfig,
+      clearChatOnArchReset: true,
+      logMessage: archWillReset
+        ? `تم تعديل أبعاد الشبكة إلى (${nextConfig.layersCount} طبقات × ${nextConfig.numHeads} رؤوس · بُعد ${nextConfig.dim}×${nextConfig.hiddenDim} · سياق ${nextConfig.contextLength}) وتصفير الأوزان القديمة.`
+        : `تم ضبط أبعاد الشبكة: ${nextConfig.layersCount} طبقات × ${nextConfig.numHeads} رؤوس · بُعد ${nextConfig.dim}×${nextConfig.hiddenDim} · سياق ${nextConfig.contextLength} كلمة · ${nextConfig.subwordBuckets} جذر صرفي.`,
+      logLevel: archWillReset ? 'warn' : 'info',
+    });
+  };
+
+  const applyAutoProfileDirectly = (
+    profile: ModelAutoProfile,
+    didResetWeights: boolean
+  ) => {
+    if (didResetWeights) {
       setMessages([]);
       setIsThinking(false);
       setActiveThinking(null);
       setNetworkPhase('idle');
-      syncModelState(0);
-      appendLog(
-        `تم تعديل أبعاد الشبكة إلى (${config.layersCount} طبقات × ${config.numHeads} رؤوس · بُعد ${config.dim}×${config.hiddenDim} · سياق ${config.contextLength}) وتصفير الأوزان القديمة.`,
-        'warn'
-      );
-    } else {
-      syncModelState(messages.length);
-      appendLog(
-        `تم ضبط أبعاد الشبكة: ${config.layersCount} طبقات × ${config.numHeads} رؤوس · بُعد ${config.dim}×${config.hiddenDim} · سياق ${config.contextLength} كلمة · ${config.subwordBuckets} جذر صرفي.`,
-        'info'
-      );
     }
+    setGenerationMode(profile.generationMode);
+    if (profile.decodingOptions) {
+      setDecodingOptions(profile.decodingOptions);
+    }
+    if (profile.trainingMethod) {
+      setTrainingMethod(profile.trainingMethod);
+    }
+    if (profile.onlineLearningEnabled !== undefined) {
+      setOnlineLearningEnabled(profile.onlineLearningEnabled);
+    }
+    if (profile.persona) {
+      setPersona(profile.persona);
+    }
+    setSlots(profile.slots);
+    setRounds(profile.rounds);
+    setWordRepetitionMode(profile.wordRepetitionMode);
+    setMaxRepeatsPerWord(profile.maxRepeatsPerWord);
+
+    void flushConfigToServer({
+      architecture: profile.architecture,
+      slots: profile.slots,
+      rounds: profile.rounds,
+      wordRepetitionMode: profile.wordRepetitionMode,
+      maxRepeatsPerWord: profile.maxRepeatsPerWord,
+      generationMode: profile.generationMode,
+      autoEvolveEnabled: profile.autoEvolveEnabled,
+      strictGroundingEnabled: Boolean(profile.strictGrounding),
+      decodingOptions: profile.decodingOptions,
+      trainingMethod: profile.trainingMethod,
+      onlineLearningEnabled: profile.onlineLearningEnabled,
+      persona: profile.persona,
+      clearChatOnArchReset: didResetWeights,
+      saveTraining: true,
+      logMessage: `تم تطبيق النمط التلقائي «${profile.label}» بنجاح في خلفية السيرفر (${profile.architecture.layersCount}×${profile.architecture.dim} · ${profile.slots.toLocaleString('en-US')} خانة · جولات ${profile.rounds}).`,
+      logLevel: didResetWeights ? 'warn' : 'success',
+    });
   };
 
   const handleSelectAutoProfile = (profile: ModelAutoProfile) => {
     if (progress.active) return;
-    const engine = engineRef.current;
-    const hasWeights = engine.layers.length > 0 || engine.vocab.length > 0;
+    const hasWeights =
+      snapshot.vocabCount > 0 || snapshot.sharedTransformerWeights > 0;
     const archChanged =
-      profile.architecture.dim !== engine.dim ||
-      profile.architecture.layersCount !== engine.layersCount ||
-      profile.architecture.numHeads !== engine.numHeads ||
-      profile.architecture.hiddenDim !== engine.hiddenDim ||
-      profile.architecture.contextLength !== engine.contextLength ||
-      profile.architecture.subwordBuckets !== engine.subwordBuckets;
+      profile.architecture.dim !== snapshot.dim ||
+      profile.architecture.layersCount !== snapshot.layersCount ||
+      profile.architecture.numHeads !== snapshot.numHeads ||
+      profile.architecture.hiddenDim !== snapshot.hiddenDim ||
+      profile.architecture.contextLength !== snapshot.contextLength ||
+      profile.architecture.subwordBuckets !== snapshot.subwordBuckets;
 
     if (hasWeights && archChanged) {
       setPendingAutoProfile(profile);
@@ -745,55 +565,6 @@ export default function App() {
     }
 
     applyAutoProfileDirectly(profile, archChanged && hasWeights);
-  };
-
-  const applyAutoProfileDirectly = (
-    profile: ModelAutoProfile,
-    didResetWeights: boolean
-  ) => {
-    const engine = engineRef.current;
-    if (didResetWeights) {
-      setMessages([]);
-      setIsThinking(false);
-      setActiveThinking(null);
-      setNetworkPhase('idle');
-    }
-    engine.setArchitectureConfig(profile.architecture);
-    engine.setSlotsPerWord(profile.slots);
-    engine.rounds = profile.rounds;
-    engine.setWordRepetitionPolicy(
-      profile.wordRepetitionMode,
-      profile.maxRepeatsPerWord
-    );
-    setGenerationMode(profile.generationMode);
-    engine.autoEvolveEnabled = profile.autoEvolveEnabled;
-    engine.strictGroundingEnabled = Boolean(profile.strictGrounding);
-
-    if (profile.decodingOptions) {
-      setDecodingOptions(profile.decodingOptions);
-    }
-    if (profile.trainingMethod) {
-      setTrainingMethod(profile.trainingMethod);
-      engine.trainingMethod = profile.trainingMethod;
-    }
-    if (profile.onlineLearningEnabled !== undefined) {
-      setOnlineLearningEnabled(profile.onlineLearningEnabled);
-      engine.onlineLearningEnabled = profile.onlineLearningEnabled;
-    }
-    if (profile.persona) {
-      setPersona(profile.persona);
-    }
-
-    setSlots(profile.slots);
-    setRounds(profile.rounds);
-    setWordRepetitionMode(profile.wordRepetitionMode);
-    setMaxRepeatsPerWord(profile.maxRepeatsPerWord);
-
-    syncModelState(didResetWeights ? 0 : messages.length);
-    appendLog(
-      `تم تطبيق النمط التلقائي «${profile.label}» بنجاح (${profile.architecture.layersCount}×${profile.architecture.dim} · ${profile.slots.toLocaleString('en-US')} خانة · جولات ${profile.rounds}).`,
-      didResetWeights ? 'warn' : 'success'
-    );
   };
 
   const handleSaveReportToFolder = useCallback(
@@ -806,10 +577,11 @@ export default function App() {
         if (res.ok) {
           appendLog(
             `تم حفظ الملف داخل مجلد المشروع: src/reports/${res.filename ?? filename} (${formatBytesCompact(res.sizeBytes ?? content.length)}).`,
-            'success'
+            'success',
+            true
           );
         } else {
-          appendLog(`تعذر حفظ الملف داخل src/reports/${filename}.`, 'error');
+          appendLog(`تعذر حفظ الملف داخل src/reports/${filename}.`, 'error', true);
         }
       })();
     },
@@ -820,42 +592,15 @@ export default function App() {
     config: NetworkArchitectureConfig,
     assessment: ArchitectureScaleAssessment
   ) => {
-    const engine = engineRef.current;
-    const blueprint = {
-      name: 'like-me-scale-blueprint',
-      tier: assessment.tierCategory,
-      tier_label: assessment.tierLabel,
-      architecture: {
-        dim: config.dim,
-        layers: config.layersCount,
-        num_heads: config.numHeads,
-        head_dim: Math.floor(config.dim / config.numHeads),
-        hidden_dim: config.hiddenDim,
-        context_length: config.contextLength,
-        subword_buckets: config.subwordBuckets,
-        per_word_slots: engine.slots,
-      },
-      estimates: {
-        shared_parameters: assessment.sharedParams,
-        training_ram_adamw_fp32: formatBytesCompact(assessment.adamWBytes),
-        inference_ram_bf16: formatBytesCompact(assessment.bf16Bytes),
-        required_h100_80gb_gpus: assessment.requiredH100Gpus,
-        human_brain_synapse_ratio: Number(
-          assessment.humanBrainSynapseRatio.toFixed(6)
-        ),
-      },
-      local_corpus_snapshot: {
-        trained_vocab: engine.vocab.length,
-        trained_examples: engine.examples.length,
-        total_train_steps: engine.totalTrain,
-      },
-    };
-    const filename = `like-me-blueprint-${config.layersCount}x${config.dim}.json`;
-    handleSaveReportToFolder(filename, JSON.stringify(blueprint, null, 2));
-    appendLog(
-      `تم حفظ مخطط البنية في src/reports/${filename} (${config.layersCount}×${config.dim} · ~${formatCompactCountAr(assessment.sharedParams)} معامِل · ${formatBytesCompact(assessment.adamWBytes)} RAM).`,
-      'success'
-    );
+    void (async () => {
+      try {
+        const res = await saveBlueprintOnServer(config, assessment);
+        setDiskStatus(res.status);
+        setLogs(res.logs);
+      } catch {
+        appendLog('تعذر حفظ مخطط البنية في src/reports/.', 'error', true);
+      }
+    })();
   };
 
   const handleStartTraining = async (customRounds?: number) => {
@@ -863,7 +608,7 @@ export default function App() {
 
     const trimmed = trainText.trim();
     if (!trimmed) {
-      appendLog('الصق نص التدريب أولاً قبل البدء.', 'warn');
+      appendLog('الصق نص التدريب أولاً قبل البدء.', 'warn', true);
       return;
     }
 
@@ -873,8 +618,14 @@ export default function App() {
       .filter((l) => l.length > 2);
 
     if (lines.length === 0) {
-      appendLog('كل سطر يجب أن يحتوي على أكثر من حرفين.', 'warn');
+      appendLog('كل سطر يجب أن يحتوي على أكثر من حرفين.', 'warn', true);
       return;
+    }
+
+    if (configDebounceRef.current !== null) {
+      window.clearTimeout(configDebounceRef.current);
+      configDebounceRef.current = null;
+      pendingConfigPatchRef.current = {};
     }
 
     const activeSlots = clampSlots(slots);
@@ -884,185 +635,32 @@ export default function App() {
     setSlots(activeSlots);
     setRounds(activeRounds);
     setMaxRepeatsPerWord(activeMaxRepeats);
+    setNetworkPhase('training');
 
-    const engine = engineRef.current;
-    engine.setSlotsPerWord(activeSlots);
-    engine.rounds = activeRounds;
-    engine.trainingMethod = trainingMethod;
-    engine.onlineLearningEnabled = onlineLearningEnabled;
-    engine.setWordRepetitionPolicy(wordRepetitionMode, activeMaxRepeats);
-    shouldStopRef.current = false;
-    void persistTrainingFolder({
-      trainTextOverride: trainText,
-      configOverride: {
+    try {
+      const started = await startServerTraining({
+        trainText,
         slots: activeSlots,
         rounds: activeRounds,
         wordRepetitionMode,
         maxRepeatsPerWord: activeMaxRepeats,
         trainingMethod,
         onlineLearningEnabled,
-      },
-    });
-
-    const total = lines.length * activeRounds;
-    let done = 0;
-    let latestLoss = engine.lossHistory[engine.lossHistory.length - 1] ?? 0;
-
-    setNetworkPhase('training');
-    setProgress({
-      active: true,
-      percent: 0,
-      done: 0,
-      total,
-      currentRound: 1,
-      totalRounds: activeRounds,
-      slots: activeSlots,
-      currentLoss: null,
-      trainingMethod,
-    });
-
-    // Prefer dedicated Web Worker for non-blocking backpropagation
-    let workerSucceeded = false;
-    if (typeof Worker !== 'undefined') {
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const worker = new Worker(
-            new URL('./workers/trainingWorker.ts', import.meta.url),
-            { type: 'module' }
-          );
-          workerRef.current = worker;
-
-          worker.onmessage = (ev: MessageEvent<WorkerOutgoingMessage>) => {
-            const msg = ev.data;
-            if (msg.type === 'progress') {
-              done = msg.done;
-              latestLoss = msg.currentLoss;
-              setProgress({
-                active: true,
-                percent: msg.percent,
-                done: msg.done,
-                total: msg.total,
-                currentRound: msg.currentRound,
-                totalRounds: msg.totalRounds,
-                slots: activeSlots,
-                currentLoss: msg.currentLoss,
-                trainingMethod,
-              });
-              if (msg.snapshot) setSnapshot(msg.snapshot);
-              if (msg.telemetry) setTelemetry(msg.telemetry);
-            } else if (msg.type === 'complete') {
-              done = msg.done;
-              latestLoss = msg.latestLoss;
-              engine.hydrateState(msg.state);
-              setSnapshot(engine.getSnapshot(messages.length));
-              setExamples([...engine.examples]);
-              setTelemetry({ ...engine.lastTelemetry });
-              if (msg.stopped) {
-                appendLog(
-                  `تم إيقاف التدريب عند الخطوة ${msg.done} من ${msg.total}.`,
-                  'warn'
-                );
-              } else {
-                appendLog(
-                  `اكتمل التدريب (${t.trainingMethodNames[trainingMethod]}) — ${msg.done} خطوة · ${activeRounds} جولة · ${activeSlots.toLocaleString('en-US')} خانة/كلمة · كلمات: ${engine.vocab.length} · Loss: ${msg.latestLoss.toFixed(3)}`,
-                  'success'
-                );
-                if (msg.evoSummary) {
-                  appendLog(msg.evoSummary, 'info');
-                }
-              }
-              worker.terminate();
-              workerRef.current = null;
-              workerSucceeded = true;
-              void persistToDiskWarehouse({ announce: true });
-              resolve();
-            }
-          };
-
-          worker.onerror = (err) => {
-            worker.terminate();
-            workerRef.current = null;
-            reject(err);
-          };
-
-          worker.postMessage({
-            type: 'start',
-            state: engine.serializeState(),
-            lines,
-            slots: activeSlots,
-            rounds: activeRounds,
-            memoryCount: messages.length,
-            trainingMethod,
-          });
-        });
-      } catch {
-        workerSucceeded = false;
-      }
+      });
+      setProgress(started.progress);
+      setLogs(started.logs);
+      startPollingServerTraining();
+    } catch (err) {
+      setNetworkPhase('idle');
+      appendLog(
+        `تعذر بدء التدريب في خلفية السيرفر: ${err instanceof Error ? err.message : 'Unknown error'}`,
+        'error'
+      );
     }
-
-    if (!workerSucceeded) {
-      for (let r = 0; r < activeRounds; r++) {
-        for (const line of lines) {
-          if (shouldStopRef.current) break;
-          latestLoss = engine.trainLineWithMethod(line, trainingMethod);
-          done += 1;
-
-          if (done % 4 === 0 || done === total) {
-            const percent = Math.round((done / total) * 100);
-            setProgress({
-              active: true,
-              percent,
-              done,
-              total,
-              currentRound: r + 1,
-              totalRounds: activeRounds,
-              slots: activeSlots,
-              currentLoss: latestLoss,
-              trainingMethod,
-            });
-            setSnapshot(engine.getSnapshot(messages.length));
-            setTelemetry({ ...engine.lastTelemetry });
-            await sleep(5);
-          }
-        }
-        if (shouldStopRef.current) break;
-      }
-
-      setSnapshot(engine.getSnapshot(messages.length));
-      setExamples([...engine.examples]);
-      setTelemetry({ ...engine.lastTelemetry });
-
-      if (shouldStopRef.current) {
-        appendLog(
-          `تم إيقاف التدريب عند الخطوة ${done} من ${total}.`,
-          'warn'
-        );
-      } else {
-        appendLog(
-          `اكتمل تدريب ${done} خطوة · ${activeRounds} جولة · ${activeSlots.toLocaleString('en-US')} خانة/كلمة · كلمات: ${engine.vocab.length} · أمثلة: ${engine.examples.length} · Loss: ${latestLoss.toFixed(3)}`,
-          'success'
-        );
-        if (engine.autoEvolveEnabled && engine.vocab.length >= 2) {
-          const evo = engine.runSelfEvolutionCycle();
-          if (evo.ran) {
-            setSnapshot(engine.getSnapshot(messages.length));
-            setExamples([...engine.examples]);
-            setTelemetry({ ...engine.lastTelemetry });
-            appendLog(evo.summary, 'info');
-          }
-        }
-      }
-      void persistToDiskWarehouse({ announce: true });
-    }
-
-    await sleep(600);
-    setNetworkPhase('idle');
-    setProgress((prev) => ({ ...prev, active: false }));
   };
 
   const handleStopTraining = () => {
-    shouldStopRef.current = true;
-    workerRef.current?.postMessage({ type: 'stop' });
+    void stopServerTraining();
   };
 
   const handleSendChat = async (query: string) => {
@@ -1077,182 +675,95 @@ export default function App() {
 
     const withUser = [...messages, userMsg].slice(-100);
     setMessages(withUser);
-    setSnapshot(engineRef.current.getSnapshot(withUser.length));
-
     setIsThinking(true);
-    setActiveThinking(null);
+    setActiveThinking([
+      `إرسال الاستعلام إلى خلفية السيرفر (${snapshot.layersCount} طبقات × ${snapshot.numHeads} رؤوس)...`,
+    ]);
     setNetworkPhase('thinking');
-    const engine = engineRef.current;
-    if (engine.vocab.length > 0) {
-      setTelemetry({ ...engine.inspectText(query) });
-    }
-    await sleep(320);
 
-    let replyText = '';
-    let matchedInfo: MemoryMessage['matchedExample'];
-    let steps: string[] = buildThinkingSteps(
-      query,
-      withUser.length,
-      engine.contextLength,
-      engine.layersCount,
-      engine.numHeads
-    );
-    let replyStrategy: ReplyStrategy | undefined;
-    let decodingMethod: DecodingMethod | undefined;
-    let confidence: number | undefined;
-
-    if (engine.vocab.length < 5) {
-      setActiveThinking(steps);
-      await sleep(320);
-      replyText =
-        'أنا فارغ الآن، ما تدربت بعد. درّبني بنص من عندك في استوديو التدريب، وبعدين اسألني، وبرد عليك من اللي علمتني إياه.';
-    } else {
-      const historyForContext = messages.slice(-6).map((m) => ({
-        role: m.role,
-        text: m.text,
-      }));
-      if (onlineLearningEnabled) {
-        const onlineRes = engine.learnOnlineFromChatTurn(query);
-        if (onlineRes.trained) {
-          appendLog(onlineRes.summary, 'info');
-        }
-      }
-      const gen = engine.generateReply(
+    try {
+      const res = await sendServerChat({
         query,
-        historyForContext,
         generationMode,
-        decodingOptions
-      );
-      if (gen && gen.thinkingSteps.length > 0) {
-        steps = gen.thinkingSteps;
-      }
-      setActiveThinking(steps);
-      await sleep(360);
-
-      if (gen && gen.text) {
-        replyText = gen.text;
-        replyStrategy = gen.mode;
-        decodingMethod = gen.decodingMethod;
-        confidence = gen.confidence;
-        matchedInfo = {
-          qText: gen.example.qText,
-          aText: gen.example.aText,
-          weight: gen.example.weight,
-        };
-        setNetworkPhase('answering');
-        setTelemetry({ ...engine.inspectText(replyText) });
-      } else {
-        replyText =
-          'فهمت سؤالك، بس ما عندي جواب واضح بعد، درّبني أكثر على هذا الموضوع وبرد عليك أحسن.';
-      }
-      const evoAction = engine.evolveFromChat(query, gen);
-      if (evoAction) {
-        appendLog(evoAction, 'info');
-      }
+        decodingOptions,
+        onlineLearningEnabled,
+        persona,
+      });
+      setMessages(res.messages);
+      setSnapshot(res.snapshot);
+      setTelemetry(res.telemetry);
+      setExamples(res.examples);
+      setLogs(res.logs);
+      setDiskStatus(res.status);
+      setNetworkPhase('answering');
+      window.setTimeout(() => setNetworkPhase('idle'), 750);
+    } catch {
+      setNetworkPhase('idle');
+      appendLog('تعذر إتمام الاستدلال في خلفية السيرفر.', 'error');
+    } finally {
+      setIsThinking(false);
+      setActiveThinking(null);
     }
-
-    const aiMsg: MemoryMessage = {
-      id: `a-${Date.now()}`,
-      role: 'ai',
-      text: replyText,
-      queryContext: query,
-      thinkingSteps: steps,
-      matchedExample: matchedInfo,
-      replyStrategy,
-      decodingMethod,
-      confidence,
-      timestamp: formatNow(),
-    };
-
-    const finalMessages = [...withUser, aiMsg].slice(-100);
-    setMessages(finalMessages);
-    setIsThinking(false);
-    setActiveThinking(null);
-    setSnapshot(engine.getSnapshot(finalMessages.length));
-    setExamples([...engine.examples]);
-    setTelemetry({ ...engine.lastTelemetry });
-
-    appendLog(`سألت: "${query}" — رد بعد تفكير: "${replyText}"`, 'info');
-    scheduleDiskSync(persona, finalMessages);
-    setTimeout(() => setNetworkPhase('idle'), 900);
   };
 
   const handleRlhfVote = (msgId: string, positive: boolean) => {
-    const target = messages.find((m) => m.id === msgId);
-    if (!target || target.role !== 'ai') return;
-    const engine = engineRef.current;
-    const res = engine.applyRlhfFeedback(
-      target.queryContext || '',
-      target.text,
-      positive
-    );
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId ? { ...m, feedbackVote: positive ? 'up' : 'down' } : m
-      )
-    );
-    syncModelState(messages.length);
-    appendLog(res.summary, positive ? 'success' : 'warn');
-    scheduleDiskSync();
+    void (async () => {
+      try {
+        const res = await sendServerRlhf(msgId, positive);
+        if (res.messages) setMessages(res.messages);
+        setSnapshot(res.snapshot);
+        setTelemetry(res.telemetry);
+        setExamples(res.examples);
+        setLogs(res.logs);
+        setDiskStatus(res.status);
+      } catch {
+        appendLog('تعذر تسجيل تقييم RLHF في السيرفر.', 'error');
+      }
+    })();
   };
 
   const handleRequestDpoCompare = (msgId: string) => {
-    const idx = messages.findIndex((m) => m.id === msgId);
-    if (idx < 0) return;
-    const target = messages[idx];
-    if (target.role !== 'ai') return;
-    const engine = engineRef.current;
-    const history = messages.slice(Math.max(0, idx - 6), idx).map((m) => ({
-      role: m.role,
-      text: m.text,
-    }));
-    const altText = engine.generateDpoCandidate(
-      target.queryContext || '',
-      target.text,
-      history,
-      generationMode
-    );
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId ? { ...m, dpoPair: { altText, chosen: null } } : m
-      )
-    );
+    void (async () => {
+      try {
+        const res = await requestServerDpoCandidate(msgId, generationMode);
+        setMessages(res.messages);
+      } catch {
+        appendLog('تعذر توليد الرد البديل DPO.', 'error');
+      }
+    })();
   };
 
   const handleSelectDpoWinner = (
     msgId: string,
     winner: 'primary' | 'alternative'
   ) => {
-    const target = messages.find((m) => m.id === msgId);
-    if (!target || !target.dpoPair) return;
-    const chosen =
-      winner === 'primary' ? target.text : target.dpoPair.altText;
-    const rejected =
-      winner === 'primary' ? target.dpoPair.altText : target.text;
-    const res = engineRef.current.applyDpoPreference(
-      target.queryContext || '',
-      chosen,
-      rejected
-    );
-    setMessages((prev) =>
-      prev.map((m) =>
-        m.id === msgId && m.dpoPair
-          ? { ...m, dpoPair: { ...m.dpoPair, chosen: winner } }
-          : m
-      )
-    );
-    syncModelState(messages.length);
-    appendLog(res.summary, 'success');
-    scheduleDiskSync();
+    void (async () => {
+      try {
+        const res = await selectServerDpoWinner(msgId, winner);
+        if (res.messages) setMessages(res.messages);
+        setSnapshot(res.snapshot);
+        setTelemetry(res.telemetry);
+        setExamples(res.examples);
+        setLogs(res.logs);
+        setDiskStatus(res.status);
+      } catch {
+        appendLog('تعذر تطبيق تفضيل DPO في السيرفر.', 'error');
+      }
+    })();
   };
 
   const handleClearChat = () => {
-    setMessages([]);
-    setSnapshot(engineRef.current.getSnapshot(0));
-    void clearAppStateDiskFolder('chat').then((res) => {
-      if (res.status) setDiskStatus(res.status);
-    });
-    appendLog('تم مسح ذاكرة المحادثة وتحديث مجلد src/app-state/.', 'info');
+    void (async () => {
+      try {
+        const res = await clearServerChat();
+        setMessages(res.messages);
+        setSnapshot(res.snapshot);
+        setLogs(res.logs);
+        setDiskStatus(res.status);
+      } catch {
+        appendLog('تعذر مسح المحادثة.', 'error');
+      }
+    })();
   };
 
   const handleExportZip = async (
@@ -1260,97 +771,49 @@ export default function App() {
   ) => {
     if (isExporting) return;
     setIsExporting(true);
-    const isGemini4 = warehouseFormat === 'gemini4_hydrogen';
+    setIsDiskSyncing(true);
     const zipFilename = getDefaultZipFilename(warehouseFormat);
-    appendLog(
-      isGemini4
-        ? 'جارٍ تجهيز وحفظ مخزن تدريب Gemini 4 Hydrogen داخل مجلد المشروع...'
-        : 'جارٍ تجهيز وحفظ حزمة النموذج والأوزان داخل مجلد المشروع...',
-      'info'
-    );
     try {
-      const simplifiedMemory = messages.map((m) => ({
-        role: m.role,
-        text: m.text,
-      }));
-      const blob = await engineRef.current.exportZipBlob(
-        persona,
-        simplifiedMemory,
-        warehouseFormat
-      );
-      const savedZip = await saveZipBlobToProjectFolder(blob, zipFilename);
-      if (savedZip.status) {
-        setDiskStatus(savedZip.status);
-      }
-      appendLog(
-        savedZip.ok
-          ? `تم حفظ حزمة ZIP داخل مجلد المشروع: src/warehouse-zips/${zipFilename} (${formatBytesCompact(savedZip.sizeBytes ?? blob.size)}).`
-          : 'تعذر حفظ ملف ZIP في مجلد المشروع.',
-        savedZip.ok ? 'success' : 'error'
-      );
+      const res = await saveZipNowOnServer(warehouseFormat, zipFilename);
+      setDiskStatus(res.status);
+      setLogs(res.logs);
     } catch {
-      appendLog('تعذر تجهيز حزمة النموذج.', 'error');
+      appendLog('تعذر تجهيز وحفظ حزمة ZIP في خلفية السيرفر.', 'error', true);
     } finally {
       setIsExporting(false);
+      setIsDiskSyncing(false);
     }
   };
 
-  const applyImportedParsedResult = useCallback(
-    (
-      { modelData, weightsData }: ParsedImportedModelResult,
-      sourceLabel?: string,
-      skipZipOverwrite = false
-    ) => {
-      const importedMeta = engineRef.current.applyImportedModel(
-        modelData,
-        weightsData
-      );
-
-      if (importedMeta.persona) {
-        setPersona(importedMeta.persona);
-      }
-
-      let nextMessages = messages;
-      if (importedMeta.memory) {
-        nextMessages = importedMeta.memory.map((item, idx) => ({
-          id: `imp-${Date.now()}-${idx}`,
-          role: item.role === 'user' ? 'user' : 'ai',
-          text: item.text,
-          timestamp: formatNow(),
-        }));
-        setMessages(nextMessages);
-      }
-
-      setSlots(engineRef.current.slots);
-      setRounds(engineRef.current.rounds);
-      setWordRepetitionMode(engineRef.current.wordRepetitionMode);
-      setMaxRepeatsPerWord(engineRef.current.maxRepeatsPerWord);
-      setTrainingMethod(engineRef.current.trainingMethod);
-      setOnlineLearningEnabled(engineRef.current.onlineLearningEnabled);
-      syncModelState(nextMessages.length);
-      appendLog(
-        `تم ${sourceLabel ? `استعادة النموذج من ${sourceLabel}` : 'استيراد النموذج'} بنجاح — المفردات: ${engineRef.current.vocab.length} · الأمثلة: ${engineRef.current.examples.length}`,
-        'success'
-      );
-      void persistToDiskWarehouse({
-        messagesOverride: nextMessages,
-        personaOverride: importedMeta.persona ?? persona,
-        announce: !skipZipOverwrite,
-        includeZip: !skipZipOverwrite,
-      });
-    },
-    [appendLog, messages, persistToDiskWarehouse, persona, syncModelState]
-  );
-
   const handleImportFile = async (file: File) => {
+    setIsDiskSyncing(true);
     try {
-      const parsed = await parseImportedModelFile(file);
-      applyImportedParsedResult(parsed);
+      const res = await importModelToServer(file);
+      setSnapshot(res.snapshot);
+      setTelemetry(res.telemetry);
+      setExamples(res.examples);
+      if (res.persona) setPersona(res.persona);
+      if (res.messages) setMessages(res.messages);
+      if (typeof res.slots === 'number') setSlots(res.slots);
+      if (typeof res.rounds === 'number') setRounds(res.rounds);
+      if (res.wordRepetitionMode) setWordRepetitionMode(res.wordRepetitionMode);
+      if (typeof res.maxRepeatsPerWord === 'number') {
+        setMaxRepeatsPerWord(res.maxRepeatsPerWord);
+      }
+      if (res.trainingMethod) setTrainingMethod(res.trainingMethod);
+      if (typeof res.onlineLearningEnabled === 'boolean') {
+        setOnlineLearningEnabled(res.onlineLearningEnabled);
+      }
+      setLogs(res.logs);
+      setDiskStatus(res.status);
     } catch {
       appendLog(
         'الملف غير صالح — يرجى اختيار ملف model.json أو حزمة ZIP مصدرة من نفس النسخة.',
-        'error'
+        'error',
+        true
       );
+    } finally {
+      setIsDiskSyncing(false);
     }
   };
 
@@ -1360,30 +823,17 @@ export default function App() {
         const filename = getDefaultZipFilename(warehouseFormat);
         setIsDiskSyncing(true);
         try {
-          const res = await saveZipArchiveToProjectFolder(
-            engineRef.current,
-            persona,
-            messages,
-            warehouseFormat,
-            filename
-          );
-          if (res.status) {
-            setDiskStatus(res.status);
-          }
-          if (res.ok) {
-            appendLog(
-              `تم حفظ مخزن ZIP داخل مجلد المشروع: src/warehouse-zips/${filename} (${formatBytesCompact(res.sizeBytes ?? 0)}).`,
-              'success'
-            );
-          } else {
-            appendLog('تعذر حفظ ملف ZIP في مجلد المشروع.', 'error');
-          }
+          const res = await saveZipNowOnServer(warehouseFormat, filename);
+          setDiskStatus(res.status);
+          setLogs(res.logs);
+        } catch {
+          appendLog('تعذر حفظ ملف ZIP في مجلد المشروع.', 'error', true);
         } finally {
           setIsDiskSyncing(false);
         }
       })();
     },
-    [appendLog, messages, persona]
+    [appendLog]
   );
 
   const handleRestoreZipFromFolder = useCallback(
@@ -1391,16 +841,34 @@ export default function App() {
       void (async () => {
         setIsDiskSyncing(true);
         try {
-          const parsed = await loadZipArchiveFromProjectFolder(filename);
-          applyImportedParsedResult(parsed, `src/warehouse-zips/${filename}`, true);
+          const res = await restoreZipOnServer(filename);
+          setSnapshot(res.snapshot);
+          setTelemetry(res.telemetry);
+          setExamples(res.examples);
+          if (res.persona) setPersona(res.persona);
+          if (res.messages) setMessages(res.messages);
+          if (typeof res.slots === 'number') setSlots(res.slots);
+          if (typeof res.rounds === 'number') setRounds(res.rounds);
+          if (res.wordRepetitionMode) {
+            setWordRepetitionMode(res.wordRepetitionMode);
+          }
+          if (typeof res.maxRepeatsPerWord === 'number') {
+            setMaxRepeatsPerWord(res.maxRepeatsPerWord);
+          }
+          if (res.trainingMethod) setTrainingMethod(res.trainingMethod);
+          if (typeof res.onlineLearningEnabled === 'boolean') {
+            setOnlineLearningEnabled(res.onlineLearningEnabled);
+          }
+          setLogs(res.logs);
+          setDiskStatus(res.status);
         } catch {
-          appendLog(`تعذر استعادة ملف ZIP (${filename}).`, 'error');
+          appendLog(`تعذر استعادة ملف ZIP (${filename}).`, 'error', true);
         } finally {
           setIsDiskSyncing(false);
         }
       })();
     },
-    [appendLog, applyImportedParsedResult]
+    [appendLog]
   );
 
   const handleDeleteZipFromFolder = useCallback(
@@ -1411,12 +879,45 @@ export default function App() {
           setDiskStatus(res.status);
         }
         if (res.ok) {
-          appendLog(`تم حذف الحزمة src/warehouse-zips/${filename}.`, 'warn');
+          appendLog(`تم حذف الحزمة src/warehouse-zips/${filename}.`, 'warn', true);
         }
       })();
     },
     [appendLog]
   );
+
+  const handleSaveDiskWarehouseNow = useCallback(
+    (fmt: WarehouseFormatId) => {
+      void (async () => {
+        setIsDiskSyncing(true);
+        try {
+          const res = await saveWarehouseNowOnServer(fmt, true);
+          setDiskStatus(res.status);
+          setLogs(res.logs);
+        } catch {
+          appendLog('تعذر حفظ مجلد المخزن المحلي src/warehouse/.', 'error', true);
+        } finally {
+          setIsDiskSyncing(false);
+        }
+      })();
+    },
+    [appendLog]
+  );
+
+  const handleReloadDiskWarehouseNow = useCallback(() => {
+    void (async () => {
+      setIsDiskSyncing(true);
+      try {
+        const data = await reloadWarehouseNowOnServer();
+        applyBootstrapPayload(data);
+        appendLog('تمت إعادة تحميل الحالة والملفات من المجلدات بنجاح.', 'success', true);
+      } catch {
+        appendLog('تعذر إعادة التحميل من المجلدات.', 'error');
+      } finally {
+        setIsDiskSyncing(false);
+      }
+    })();
+  }, [appendLog, applyBootstrapPayload]);
 
   const handleClearDiskFolder = useCallback(() => {
     void (async () => {
@@ -1425,19 +926,40 @@ export default function App() {
         setDiskStatus(res.status);
       }
       if (res.ok) {
-        appendLog('تم تفريغ مجلد المخزن المحلي src/warehouse/ بالكامل.', 'warn');
+        appendLog('تم تفريغ مجلد المخزن المحلي src/warehouse/ بالكامل.', 'warn', true);
       }
     })();
   }, [appendLog]);
 
   const handleSaveTrainingFolder = useCallback(() => {
-    void persistTrainingFolder({ announce: true });
-  }, [persistTrainingFolder]);
+    void flushConfigToServer({
+      trainText,
+      slots: clampSlots(slots),
+      rounds: clampRounds(rounds),
+      wordRepetitionMode,
+      maxRepeatsPerWord: clampMaxRepeats(maxRepeatsPerWord),
+      trainingMethod,
+      onlineLearningEnabled,
+      saveTraining: true,
+      logMessage: 'تم حفظ نصوص وإعدادات وشرائح التدريب في مجلد src/training/.',
+      logLevel: 'success',
+    });
+  }, [
+    flushConfigToServer,
+    maxRepeatsPerWord,
+    onlineLearningEnabled,
+    rounds,
+    slots,
+    trainText,
+    trainingMethod,
+    wordRepetitionMode,
+  ]);
 
   const handleClearTrainingFolder = useCallback(() => {
-    if (trainingSyncTimerRef.current !== null) {
-      window.clearTimeout(trainingSyncTimerRef.current);
-      trainingSyncTimerRef.current = null;
+    if (configDebounceRef.current !== null) {
+      window.clearTimeout(configDebounceRef.current);
+      configDebounceRef.current = null;
+      pendingConfigPatchRef.current = {};
     }
     void (async () => {
       const res = await clearTrainingDiskFolder();
@@ -1445,13 +967,8 @@ export default function App() {
         setDiskStatus(res.status);
       }
       if (res.ok) {
-        setTrainText((prev) => {
-          if (prev !== '') {
-            skipNextTrainingAutoSyncRef.current = true;
-          }
-          return '';
-        });
-        appendLog('تم تفريغ مجلد التدريب المحلي src/training/ بالكامل.', 'warn');
+        setTrainText('');
+        appendLog('تم تفريغ مجلد التدريب المحلي src/training/ بالكامل.', 'warn', true);
       }
     })();
   }, [appendLog]);
@@ -1463,70 +980,75 @@ export default function App() {
         setDiskStatus(res.status);
       }
       if (res.ok) {
-        appendLog('تم تفريغ مجلد المخططات والتقارير المحلي src/reports/.', 'warn');
+        appendLog('تم تفريغ مجلد المخططات والتقارير المحلي src/reports/.', 'warn', true);
       }
     })();
   }, [appendLog]);
 
   const handleResetAll = () => {
-    shouldStopRef.current = true;
-    if (workerRef.current) {
-      workerRef.current.terminate();
-      workerRef.current = null;
+    stopPollingServerTraining();
+    if (configDebounceRef.current !== null) {
+      window.clearTimeout(configDebounceRef.current);
+      configDebounceRef.current = null;
+      pendingConfigPatchRef.current = {};
     }
-    engineRef.current.reset();
-    setMessages([]);
-    setIsThinking(false);
-    setActiveThinking(null);
-    setNetworkPhase('idle');
-    setProgress((prev) => ({ ...prev, active: false }));
-    syncModelState(0);
-    handleClearDiskFolder();
-    void clearAppStateDiskFolder('chat').then((res) => {
-      if (res.status) setDiskStatus(res.status);
-    });
-    appendLog('تم تصفير النموذج والأوزان والذاكرة بالكامل.', 'warn');
+    void (async () => {
+      try {
+        const res = await resetServerEngine();
+        setMessages(res.messages ?? []);
+        setIsThinking(false);
+        setActiveThinking(null);
+        setNetworkPhase('idle');
+        setProgress((prev) => ({ ...prev, active: false, percent: 0, done: 0 }));
+        setSnapshot(res.snapshot);
+        setTelemetry(res.telemetry);
+        setExamples(res.examples);
+        setLogs(res.logs);
+        setDiskStatus(res.status);
+      } catch {
+        appendLog('تعذر تصفير النموذج في السيرفر.', 'error');
+      }
+    })();
   };
 
   const handleTriggerPulse = () => {
-    const engine = engineRef.current;
-    if (engine.layers.length === 0 || engine.vocab.length === 0) return;
-    const sampleText =
-      telemetry.activeTokens.length > 0
-        ? telemetry.activeTokens.join(' ')
-        : engine.vocab
-            .slice(0, 6)
-            .map((w, i) => engine.tokenBaseWords[i] || w)
-            .join(' ');
+    if (snapshot.layersCount === 0 || snapshot.vocabCount === 0) return;
     setNetworkPhase('thinking');
-    setTelemetry({ ...engine.inspectText(sampleText) });
-    setTimeout(() => setNetworkPhase('idle'), 900);
+    void (async () => {
+      try {
+        const res = await triggerServerPulse();
+        setTelemetry(res.telemetry);
+      } finally {
+        window.setTimeout(() => setNetworkPhase('idle'), 900);
+      }
+    })();
   };
 
   const handleToggleAutoEvolve = () => {
-    const engine = engineRef.current;
-    engine.autoEvolveEnabled = !engine.autoEvolveEnabled;
-    setSnapshot(engine.getSnapshot(messages.length));
-    appendLog(
-      engine.autoEvolveEnabled
+    const next = !snapshot.selfReport.autoEvolveEnabled;
+    void flushConfigToServer({
+      autoEvolveEnabled: next,
+      logMessage: next
         ? 'تم تفعيل التطوير التلقائي لمهارات الرد والتدريب.'
         : 'تم إيقاف التطوير التلقائي مؤقتاً.',
-      'info'
-    );
+      logLevel: 'info',
+    });
   };
 
   const handleRunEvolutionCycle = () => {
-    const engine = engineRef.current;
     setNetworkPhase('training');
-    const evo = engine.runSelfEvolutionCycle();
-    setSnapshot(engine.getSnapshot(messages.length));
-    setExamples([...engine.examples]);
-    setTelemetry({ ...engine.lastTelemetry });
-    appendLog(evo.summary, evo.ran ? 'success' : 'warn');
-    if (evo.ran) {
-      scheduleDiskSync();
-    }
-    setTimeout(() => setNetworkPhase('idle'), 700);
+    void (async () => {
+      try {
+        const res = await runServerEvolution();
+        setSnapshot(res.snapshot);
+        setExamples(res.examples);
+        setTelemetry(res.telemetry);
+        setLogs(res.logs);
+        setDiskStatus(res.status);
+      } finally {
+        window.setTimeout(() => setNetworkPhase('idle'), 700);
+      }
+    })();
   };
 
   const handleAskSelf = () => {
@@ -1542,32 +1064,37 @@ export default function App() {
   const handleStageGapToTrain = (gapText: string) => {
     const clean = gapText.replace(/[؟?]+$/g, '').trim();
     const promptLine = `${clean}؟ `;
-    setTrainText((prev) =>
-      prev.trim() ? `${prev.trimEnd()}\n${promptLine}` : promptLine
-    );
-    appendLog(`تم إدراج فجوة التعلم «${clean}» في حقل التدريب لتعليمها.`, 'info');
+    const nextText = trainText.trim()
+      ? `${trainText.trimEnd()}\n${promptLine}`
+      : promptLine;
+    setTrainText(nextText);
+    void flushConfigToServer({
+      trainText: nextText,
+      logMessage: `تم إدراج فجوة التعلم «${clean}» في حقل التدريب لتعليمها.`,
+      logLevel: 'info',
+    });
   };
 
   const handleStageWarehouseReplay = () => {
     if (progress.active) return;
-    const replaySamples = engineRef.current.getGemini4ReplaySamples(25);
-    if (replaySamples.length === 0) {
-      appendLog(
-        'مخزن الإعادة فارغ حالياً — درّب دفعة من النصوص أو استورد مشروعاً لتعبئة شرائح المناهج ودفعات الإعادة.',
-        'warn'
-      );
-      return;
-    }
-    setTrainText(replaySamples.join('\n'));
-    handleTrainingMethodChange('gemini4_hydrogen');
-    appendLog(
-      `تم تجهيز ${replaySamples.length} عينة من مخزن Gemini 4 Hydrogen (Replay Buffer + فجوات التعلم) وتفعيل طريقة التدريب المنهجية #6.`,
-      'success'
-    );
-    document.getElementById('training-studio')?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start',
-    });
+    void (async () => {
+      try {
+        const res = await stageServerReplaySamples();
+        setTrainText(res.trainText);
+        setTrainingMethod(res.trainingMethod);
+        setSnapshot(res.snapshot);
+        setLogs(res.logs);
+        setDiskStatus(res.status);
+        if (res.samples.length > 0) {
+          document.getElementById('training-studio')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          });
+        }
+      } catch {
+        appendLog('تعذر تجهيز عينات الإعادة من خلفية السيرفر.', 'error');
+      }
+    })();
   };
 
   return (
@@ -1576,7 +1103,7 @@ export default function App() {
         onExportZip={() => handleExportZip('standard')}
         isExporting={isExporting}
         lang={lang}
-        onLanguageChange={setLang}
+        onLanguageChange={handleLanguageChange}
         onOpenCertificate={() => setIsCertOpen(true)}
       />
 
@@ -1599,7 +1126,7 @@ export default function App() {
           </p>
         </section>
 
-        {/* Model Auto-Profile Bar (Small / Market / Human-Scale) */}
+        {/* Model Auto-Profile Bar (Small / Market / Human-Scale / Gemini 4 Hydrogen) */}
         <ModelAutoProfileBar
           activeProfileId={detectMatchingAutoProfile({
             architecture: {
@@ -1678,11 +1205,11 @@ export default function App() {
             <ChatPanel
               snapshot={snapshot}
               persona={persona}
-              onPersonaChange={setPersona}
+              onPersonaChange={handlePersonaChange}
               generationMode={generationMode}
-              onGenerationModeChange={setGenerationMode}
+              onGenerationModeChange={handleGenerationModeChange}
               decodingOptions={decodingOptions}
-              onDecodingOptionsChange={setDecodingOptions}
+              onDecodingOptionsChange={handleDecodingOptionsChange}
               onlineLearningEnabled={onlineLearningEnabled}
               onToggleOnlineLearning={handleToggleOnlineLearning}
               onRlhfVote={handleRlhfVote}
@@ -1711,7 +1238,7 @@ export default function App() {
           <div className="lg:col-span-7">
             <TrainingStudio
               trainText={trainText}
-              onTrainTextChange={setTrainText}
+              onTrainTextChange={handleTrainTextChange}
               slots={slots}
               onSlotsChange={handleSlotsChange}
               rounds={rounds}
@@ -1731,7 +1258,8 @@ export default function App() {
               onSamplesInserted={({ mode, count, categoryLabel }) =>
                 appendLog(
                   `تم ${mode === 'replace' ? 'إدراج' : 'إضافة'} ${count} نص تدريب من مجال «${categoryLabel}» في حقل التدريب.`,
-                  'info'
+                  'info',
+                  true
                 )
               }
             />
@@ -1757,16 +1285,14 @@ export default function App() {
           onImportFile={handleImportFile}
           onResetAll={handleResetAll}
           onClearLogs={() => {
-            setLogs([]);
-            void clearAppStateDiskFolder('logs').then((res) => {
-              if (res.status) setDiskStatus(res.status);
+            void clearServerLogs().then((res) => {
+              setLogs(res.logs);
+              setDiskStatus(res.status);
             });
           }}
           onLoadWarehouseReplay={handleStageWarehouseReplay}
-          onSaveDiskWarehouse={(fmt) =>
-            void persistToDiskWarehouse({ format: fmt, announce: true })
-          }
-          onReloadDiskWarehouse={() => applyLoadedDiskWarehouse(true)}
+          onSaveDiskWarehouse={handleSaveDiskWarehouseNow}
+          onReloadDiskWarehouse={handleReloadDiskWarehouseNow}
           onClearDiskWarehouse={handleClearDiskFolder}
           onPreviewDiskFile={previewDiskWarehouseFile}
           onSaveZipToFolder={handleSaveZipToFolder}

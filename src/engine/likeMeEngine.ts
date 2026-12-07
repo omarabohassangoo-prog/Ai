@@ -1104,6 +1104,8 @@ export class LikeMeEngine {
   public contextLength = MODEL_CONTEXT;
   public subwordBuckets = SUBWORD_BUCKETS;
   public vocabCapacity = 0;
+  private snapshotCacheKey = '';
+  private snapshotCache: ModelSnapshot | null = null;
 
   public get headDim(): number {
     return Math.max(1, Math.floor(this.dim / Math.max(1, this.numHeads)));
@@ -2182,6 +2184,11 @@ export class LikeMeEngine {
   }
 
   public getSnapshot(memoryCount: number): ModelSnapshot {
+    const cacheKey = `${this.totalTrain}|${this.vocab.length}|${this.examples.length}|${memoryCount}|${this.slots}|${this.rounds}|${this.trainingMethod}|${this.onlineLearningEnabled}|${this.rlhfFeedbackCount}|${this.dpoPairsCount}|${this.evolutionCycles}|${this.autoEvolveEnabled}|${this.strictGroundingEnabled}|${this.wordRepetitionMode}|${this.maxRepeatsPerWord}|${this.dim}|${this.layersCount}|${this.numHeads}|${this.hiddenDim}|${this.contextLength}|${this.subwordBuckets}|${this.learningGaps.length}|${this.lossHistory.length}|${this.repeatedWordUpdates}|${this.lastSelfAction}`;
+    if (this.snapshotCache && this.snapshotCacheKey === cacheKey) {
+      return this.snapshotCache;
+    }
+
     const lastLoss =
       this.lossHistory.length > 0
         ? this.lossHistory[this.lossHistory.length - 1]
@@ -2220,7 +2227,7 @@ export class LikeMeEngine {
       weakExamplesCount,
     });
 
-    return {
+    const result: ModelSnapshot = {
       vocabCount: this.vocab.length,
       slots: this.slots,
       perWordSlots: this.slots,
@@ -2261,6 +2268,10 @@ export class LikeMeEngine {
       warehouseStats,
       selfReport,
     };
+
+    this.snapshotCacheKey = cacheKey;
+    this.snapshotCache = result;
+    return result;
   }
 
   public getId(word: string, prevWord = '', nextWord = ''): number {
@@ -5395,11 +5406,11 @@ export class LikeMeEngine {
     }
   }
 
-  public async exportZipBlob(
+  private async buildZipArchive(
     persona: string,
     memory: Array<{ role: 'user' | 'ai'; text: string }>,
     warehouseFormat: WarehouseFormatId = 'standard'
-  ): Promise<Blob> {
+  ): Promise<JSZip> {
     const zip = new JSZip();
     const cleanArray = (arr: Float32Array): number[] =>
       Array.from(arr, (v) => (Number.isNaN(v) ? 0 : Number(v.toFixed(5))));
@@ -5794,7 +5805,33 @@ export class LikeMeEngine {
 `;
     zip.file('README.md', readme);
 
-    return zip.generateAsync({ type: 'blob' });
+    return zip;
+  }
+
+  public async exportZipUint8Array(
+    persona: string,
+    memory: Array<{ role: 'user' | 'ai'; text: string }>,
+    warehouseFormat: WarehouseFormatId = 'standard'
+  ): Promise<Uint8Array> {
+    const zip = await this.buildZipArchive(persona, memory, warehouseFormat);
+    return zip.generateAsync({
+      type: 'uint8array',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    });
+  }
+
+  public async exportZipBlob(
+    persona: string,
+    memory: Array<{ role: 'user' | 'ai'; text: string }>,
+    warehouseFormat: WarehouseFormatId = 'standard'
+  ): Promise<Blob> {
+    const zip = await this.buildZipArchive(persona, memory, warehouseFormat);
+    return zip.generateAsync({
+      type: 'blob',
+      compression: 'DEFLATE',
+      compressionOptions: { level: 6 },
+    });
   }
 
   public buildDiskWarehouseFiles(

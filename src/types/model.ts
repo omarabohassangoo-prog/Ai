@@ -72,7 +72,19 @@ export interface ReplyCapacityProfile {
 
 export type WordRepetitionMode = 'unique' | 'allow_repeat';
 
-export type ModelAutoProfileId = 'small' | 'market' | 'human' | 'custom';
+export type ModelAutoProfileId =
+  | 'small'
+  | 'market'
+  | 'human'
+  | 'gemini4_hydrogen'
+  | 'custom';
+
+export interface Gemini4HydrogenTemplateOptions {
+  reasoningTier: 'balanced' | 'deep_step_by_step' | 'max_precision';
+  decodingProfile: 'conversational_top_p' | 'code_math_greedy' | 'zero_repeat_contrastive';
+  trainingPipeline: 'dual_self_online' | 'sft_structured' | 'dpo_aligned';
+  strictGrounding: boolean;
+}
 
 export interface ModelAutoProfile {
   id: Exclude<ModelAutoProfileId, 'custom'>;
@@ -86,10 +98,39 @@ export interface ModelAutoProfile {
   maxRepeatsPerWord: number;
   generationMode: GenerationMode;
   autoEvolveEnabled: boolean;
-  macroReferenceId?: 'market_70b' | 'human_brain';
+  decodingOptions?: DecodingOptions;
+  trainingMethod?: TrainingMethod;
+  onlineLearningEnabled?: boolean;
+  strictGrounding?: boolean;
+  persona?: string;
+  macroReferenceId?: 'market_70b' | 'human_brain' | 'gemini4_frontier';
 }
 
 export type GenerationMode = 'adaptive' | 'generative' | 'weight_only';
+
+export type TrainingMethod =
+  | 'self_supervised'
+  | 'supervised'
+  | 'rlhf'
+  | 'dpo'
+  | 'online';
+
+export type DecodingMethod =
+  | 'greedy'
+  | 'beam_search'
+  | 'random_sampling'
+  | 'top_k'
+  | 'top_p'
+  | 'contrastive_search';
+
+export interface DecodingOptions {
+  method: DecodingMethod;
+  temperature: number;
+  topK: number;
+  topP: number;
+  beamWidth: number;
+  contrastiveAlpha: number;
+}
 
 export type ReplyStrategy =
   | 'trained_match'
@@ -101,6 +142,7 @@ export interface MemoryMessage {
   id: string;
   role: 'user' | 'ai';
   text: string;
+  queryContext?: string;
   thinkingSteps?: string[];
   matchedExample?: {
     qText: string;
@@ -108,6 +150,12 @@ export interface MemoryMessage {
     weight: number;
   };
   replyStrategy?: ReplyStrategy;
+  decodingMethod?: DecodingMethod;
+  feedbackVote?: 'up' | 'down';
+  dpoPair?: {
+    altText: string;
+    chosen: 'primary' | 'alternative' | null;
+  };
   confidence?: number;
   timestamp: string;
 }
@@ -165,7 +213,24 @@ export interface ModelSnapshot {
   repeatedVariantsCount: number;
   replyCapacityTier: string;
   replyIntelligencePercent: number;
+  activeTrainingMethod: TrainingMethod;
+  onlineLearningEnabled: boolean;
+  rlhfFeedbackCount: number;
+  dpoPairsCount: number;
+  warehouseStats: SparseWarehouseStats;
   selfReport: SelfEvolutionReport;
+}
+
+export interface SparseWarehouseStats {
+  storedSparseWeights: number;
+  prunedWeakWeights: number;
+  pruneThreshold: number;
+  denseEquivalentCount: number;
+  estimatedSparseBytes: number;
+  estimatedDenseBytes: number;
+  graphNodesCount: number;
+  graphEdgesCount: number;
+  ragDocsCount: number;
 }
 
 export interface TrainingProgress {
@@ -177,6 +242,7 @@ export interface TrainingProgress {
   totalRounds: number;
   slots: number;
   currentLoss: number | null;
+  trainingMethod?: TrainingMethod;
 }
 
 export interface GenerationResult {
@@ -184,6 +250,7 @@ export interface GenerationResult {
   example: LearnedExample;
   score: number;
   mode: ReplyStrategy;
+  decodingMethod?: DecodingMethod;
   confidence: number;
   thinkingSteps: string[];
 }
@@ -252,6 +319,11 @@ export interface SerializedEngineState {
   repeatedWordUpdates: number;
   evolutionCycles: number;
   autoEvolveEnabled: boolean;
+  trainingMethod?: TrainingMethod;
+  onlineLearningEnabled?: boolean;
+  rlhfFeedbackCount?: number;
+  dpoPairsCount?: number;
+  strictGroundingEnabled?: boolean;
   learningGaps: string[];
   lastSelfAction: string;
   wordHits: number[];

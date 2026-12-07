@@ -13,7 +13,9 @@ import {
   clampMaxRepeats,
   clampRounds,
   clampSlots,
+  DEFAULT_DECODING_OPTIONS,
   DEFAULT_PERSONA,
+  DEFAULT_TRAINING_METHOD,
   detectMatchingAutoProfile,
   formatBytesCompact,
   formatCompactCountAr,
@@ -25,6 +27,8 @@ import { EnterpriseB2BSection } from './components/EnterpriseB2BSection';
 import { QualityCertificateModal } from './components/QualityCertificateModal';
 import type {
   ArchitectureScaleAssessment,
+  DecodingMethod,
+  DecodingOptions,
   GenerationMode,
   LearnedExample,
   LogEntry,
@@ -35,6 +39,7 @@ import type {
   NetworkPhase,
   NetworkTelemetry,
   ReplyStrategy,
+  TrainingMethod,
   TrainingProgress,
   WordRepetitionMode,
 } from './types/model';
@@ -62,6 +67,13 @@ export default function App() {
   const [persona, setPersona] = useState<string>(DEFAULT_PERSONA);
   const [generationMode, setGenerationMode] =
     useState<GenerationMode>('adaptive');
+  const [decodingOptions, setDecodingOptions] = useState<DecodingOptions>(
+    DEFAULT_DECODING_OPTIONS
+  );
+  const [trainingMethod, setTrainingMethod] = useState<TrainingMethod>(
+    DEFAULT_TRAINING_METHOD
+  );
+  const [onlineLearningEnabled, setOnlineLearningEnabled] = useState<boolean>(true);
   const [trainText, setTrainText] = useState<string>('');
   const [slots, setSlots] = useState<number>(50000);
   const [rounds, setRounds] = useState<number>(1);
@@ -176,6 +188,29 @@ export default function App() {
     }
   };
 
+  const handleTrainingMethodChange = (method: TrainingMethod) => {
+    if (progress.active) return;
+    setTrainingMethod(method);
+    engineRef.current.trainingMethod = method;
+    setSnapshot(engineRef.current.getSnapshot(messages.length));
+    appendLog(
+      `تم اختيار طريقة التدريب: ${t.trainingMethodNames[method]} (${t.trainingMethodWeightEffects[method]}).`,
+      'info'
+    );
+  };
+
+  const handleToggleOnlineLearning = () => {
+    if (progress.active) return;
+    const next = !onlineLearningEnabled;
+    setOnlineLearningEnabled(next);
+    engineRef.current.onlineLearningEnabled = next;
+    setSnapshot(engineRef.current.getSnapshot(messages.length));
+    appendLog(
+      next ? t.onlineLearningActiveDesc : t.onlineLearningPausedDesc,
+      next ? 'info' : 'warn'
+    );
+  };
+
   const handleApplyArchitecture = (nextConfig: NetworkArchitectureConfig) => {
     if (progress.active) return;
     const engine = engineRef.current;
@@ -239,6 +274,22 @@ export default function App() {
     );
     setGenerationMode(profile.generationMode);
     engine.autoEvolveEnabled = profile.autoEvolveEnabled;
+    engine.strictGroundingEnabled = Boolean(profile.strictGrounding);
+
+    if (profile.decodingOptions) {
+      setDecodingOptions(profile.decodingOptions);
+    }
+    if (profile.trainingMethod) {
+      setTrainingMethod(profile.trainingMethod);
+      engine.trainingMethod = profile.trainingMethod;
+    }
+    if (profile.onlineLearningEnabled !== undefined) {
+      setOnlineLearningEnabled(profile.onlineLearningEnabled);
+      engine.onlineLearningEnabled = profile.onlineLearningEnabled;
+    }
+    if (profile.persona) {
+      setPersona(profile.persona);
+    }
 
     setSlots(profile.slots);
     setRounds(profile.rounds);
@@ -331,6 +382,8 @@ export default function App() {
     const engine = engineRef.current;
     engine.setSlotsPerWord(activeSlots);
     engine.rounds = activeRounds;
+    engine.trainingMethod = trainingMethod;
+    engine.onlineLearningEnabled = onlineLearningEnabled;
     engine.setWordRepetitionPolicy(wordRepetitionMode, activeMaxRepeats);
     shouldStopRef.current = false;
 
@@ -348,9 +401,10 @@ export default function App() {
       totalRounds: activeRounds,
       slots: activeSlots,
       currentLoss: null,
+      trainingMethod,
     });
 
-    // Prefer dedicated Web Worker for non-blocking 4-layer backpropagation
+    // Prefer dedicated Web Worker for non-blocking backpropagation
     let workerSucceeded = false;
     if (typeof Worker !== 'undefined') {
       try {
@@ -375,6 +429,7 @@ export default function App() {
                 totalRounds: msg.totalRounds,
                 slots: activeSlots,
                 currentLoss: msg.currentLoss,
+                trainingMethod,
               });
               setSnapshot(msg.snapshot);
               setTelemetry(msg.telemetry);
@@ -392,7 +447,7 @@ export default function App() {
                 );
               } else {
                 appendLog(
-                  `اكتمل تدريب ${msg.done} خطوة (Web Worker · ${engine.layersCount} طبقات × ${engine.numHeads} رؤوس · بُعد ${engine.dim} · AdamW) · ${activeRounds} جولة · ${activeSlots.toLocaleString('en-US')} خانة/كلمة · كلمات: ${engine.vocab.length} · Loss: ${msg.latestLoss.toFixed(3)}`,
+                  `اكتمل التدريب (${t.trainingMethodNames[trainingMethod]}) — ${msg.done} خطوة · ${activeRounds} جولة · ${activeSlots.toLocaleString('en-US')} خانة/كلمة · كلمات: ${engine.vocab.length} · Loss: ${msg.latestLoss.toFixed(3)}`,
                   'success'
                 );
                 if (msg.evoSummary) {
@@ -419,6 +474,7 @@ export default function App() {
             slots: activeSlots,
             rounds: activeRounds,
             memoryCount: messages.length,
+            trainingMethod,
           });
         });
       } catch {
@@ -430,7 +486,7 @@ export default function App() {
       for (let r = 0; r < activeRounds; r++) {
         for (const line of lines) {
           if (shouldStopRef.current) break;
-          latestLoss = engine.trainLine(line);
+          latestLoss = engine.trainLineWithMethod(line, trainingMethod);
           done += 1;
 
           if (done % 4 === 0 || done === total) {
@@ -444,6 +500,7 @@ export default function App() {
               totalRounds: activeRounds,
               slots: activeSlots,
               currentLoss: latestLoss,
+              trainingMethod,
             });
             setSnapshot(engine.getSnapshot(messages.length));
             setTelemetry({ ...engine.lastTelemetry });
@@ -522,6 +579,7 @@ export default function App() {
       engine.numHeads
     );
     let replyStrategy: ReplyStrategy | undefined;
+    let decodingMethod: DecodingMethod | undefined;
     let confidence: number | undefined;
 
     if (engine.vocab.length < 5) {
@@ -534,10 +592,17 @@ export default function App() {
         role: m.role,
         text: m.text,
       }));
+      if (onlineLearningEnabled) {
+        const onlineRes = engine.learnOnlineFromChatTurn(query);
+        if (onlineRes.trained) {
+          appendLog(onlineRes.summary, 'info');
+        }
+      }
       const gen = engine.generateReply(
         query,
         historyForContext,
-        generationMode
+        generationMode,
+        decodingOptions
       );
       if (gen && gen.thinkingSteps.length > 0) {
         steps = gen.thinkingSteps;
@@ -548,6 +613,7 @@ export default function App() {
       if (gen && gen.text) {
         replyText = gen.text;
         replyStrategy = gen.mode;
+        decodingMethod = gen.decodingMethod;
         confidence = gen.confidence;
         matchedInfo = {
           qText: gen.example.qText,
@@ -570,9 +636,11 @@ export default function App() {
       id: `a-${Date.now()}`,
       role: 'ai',
       text: replyText,
+      queryContext: query,
       thinkingSteps: steps,
       matchedExample: matchedInfo,
       replyStrategy,
+      decodingMethod,
       confidence,
       timestamp: formatNow(),
     };
@@ -587,6 +655,73 @@ export default function App() {
 
     appendLog(`سألت: "${query}" — رد بعد تفكير: "${replyText}"`, 'info');
     setTimeout(() => setNetworkPhase('idle'), 900);
+  };
+
+  const handleRlhfVote = (msgId: string, positive: boolean) => {
+    const target = messages.find((m) => m.id === msgId);
+    if (!target || target.role !== 'ai') return;
+    const engine = engineRef.current;
+    const res = engine.applyRlhfFeedback(
+      target.queryContext || '',
+      target.text,
+      positive
+    );
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId ? { ...m, feedbackVote: positive ? 'up' : 'down' } : m
+      )
+    );
+    syncModelState(messages.length);
+    appendLog(res.summary, positive ? 'success' : 'warn');
+  };
+
+  const handleRequestDpoCompare = (msgId: string) => {
+    const idx = messages.findIndex((m) => m.id === msgId);
+    if (idx < 0) return;
+    const target = messages[idx];
+    if (target.role !== 'ai') return;
+    const engine = engineRef.current;
+    const history = messages.slice(Math.max(0, idx - 6), idx).map((m) => ({
+      role: m.role,
+      text: m.text,
+    }));
+    const altText = engine.generateDpoCandidate(
+      target.queryContext || '',
+      target.text,
+      history,
+      generationMode
+    );
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId ? { ...m, dpoPair: { altText, chosen: null } } : m
+      )
+    );
+  };
+
+  const handleSelectDpoWinner = (
+    msgId: string,
+    winner: 'primary' | 'alternative'
+  ) => {
+    const target = messages.find((m) => m.id === msgId);
+    if (!target || !target.dpoPair) return;
+    const chosen =
+      winner === 'primary' ? target.text : target.dpoPair.altText;
+    const rejected =
+      winner === 'primary' ? target.dpoPair.altText : target.text;
+    const res = engineRef.current.applyDpoPreference(
+      target.queryContext || '',
+      chosen,
+      rejected
+    );
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === msgId && m.dpoPair
+          ? { ...m, dpoPair: { ...m.dpoPair, chosen: winner } }
+          : m
+      )
+    );
+    syncModelState(messages.length);
+    appendLog(res.summary, 'success');
   };
 
   const handleClearChat = () => {
@@ -611,10 +746,10 @@ export default function App() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'like-me-model.zip';
+      link.download = 'مشروع-50000.zip';
       link.click();
       URL.revokeObjectURL(url);
-      appendLog('تم تصدير النموذج بنجاح (like-me-model.zip).', 'success');
+      appendLog('تم تصدير مخزن المشروع المتكامل بنجاح (مشروع-50000.zip · weights_sparse.npz + vectors.npy + graph CSV + RAG + cache).', 'success');
     } catch {
       appendLog('تعذر تصدير ملف النموذج.', 'error');
     } finally {
@@ -649,6 +784,8 @@ export default function App() {
       setRounds(engineRef.current.rounds);
       setWordRepetitionMode(engineRef.current.wordRepetitionMode);
       setMaxRepeatsPerWord(engineRef.current.maxRepeatsPerWord);
+      setTrainingMethod(engineRef.current.trainingMethod);
+      setOnlineLearningEnabled(engineRef.current.onlineLearningEnabled);
       syncModelState(nextMessages.length);
       appendLog(
         `تم استيراد النموذج بنجاح — المفردات: ${engineRef.current.vocab.length} · الأمثلة: ${engineRef.current.examples.length}`,
@@ -831,6 +968,13 @@ export default function App() {
               onPersonaChange={setPersona}
               generationMode={generationMode}
               onGenerationModeChange={setGenerationMode}
+              decodingOptions={decodingOptions}
+              onDecodingOptionsChange={setDecodingOptions}
+              onlineLearningEnabled={onlineLearningEnabled}
+              onToggleOnlineLearning={handleToggleOnlineLearning}
+              onRlhfVote={handleRlhfVote}
+              onRequestDpoCompare={handleRequestDpoCompare}
+              onSelectDpoWinner={handleSelectDpoWinner}
               messages={messages}
               activeThinking={activeThinking}
               isThinking={isThinking}
@@ -840,7 +984,11 @@ export default function App() {
             />
           </div>
           <div className="lg:col-span-5">
-            <ReplyGuidePanel snapshot={snapshot} lang={lang} />
+            <ReplyGuidePanel
+              snapshot={snapshot}
+              lang={lang}
+              activeDecodingMethod={decodingOptions.method}
+            />
           </div>
         </div>
 
@@ -858,6 +1006,10 @@ export default function App() {
               onWordRepetitionModeChange={handleWordRepetitionModeChange}
               maxRepeatsPerWord={maxRepeatsPerWord}
               onMaxRepeatsPerWordChange={handleMaxRepeatsChange}
+              trainingMethod={trainingMethod}
+              onTrainingMethodChange={handleTrainingMethodChange}
+              onlineLearningEnabled={onlineLearningEnabled}
+              onToggleOnlineLearning={handleToggleOnlineLearning}
               progress={progress}
               onStartTraining={handleStartTraining}
               onStopTraining={handleStopTraining}
@@ -871,7 +1023,11 @@ export default function App() {
             />
           </div>
           <div className="lg:col-span-5">
-            <TrainingGuidePanel snapshot={snapshot} lang={lang} />
+            <TrainingGuidePanel
+              snapshot={snapshot}
+              lang={lang}
+              activeTrainingMethod={trainingMethod}
+            />
           </div>
         </div>
 

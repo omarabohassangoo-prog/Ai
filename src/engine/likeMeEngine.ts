@@ -2,8 +2,11 @@ import JSZip from 'jszip';
 import type {
   ArchitectureScaleAssessment,
   AutoSlotUpdateSample,
+  DecodingMethod,
+  DecodingOptions,
   ExportedModelJson,
   ExportedWeightsJson,
+  Gemini4HydrogenTemplateOptions,
   GenerationMode,
   GenerationResult,
   LearnedExample,
@@ -17,15 +20,38 @@ import type {
   ScaleTierCategory,
   SelfEvolutionReport,
   SerializedEngineState,
+  SparseWarehouseStats,
   TokenPrediction,
   TopWeightedWord,
+  TrainingMethod,
   TransformerLayer,
   TransitionMap,
   WordRepetitionMode,
 } from '../types/model';
 
+export const DEFAULT_TRAINING_METHOD: TrainingMethod = 'self_supervised';
+
+export const DEFAULT_DECODING_OPTIONS: DecodingOptions = {
+  method: 'top_p',
+  temperature: 0.7,
+  topK: 10,
+  topP: 0.9,
+  beamWidth: 5,
+  contrastiveAlpha: 0.6,
+};
+
 export const DEFAULT_PERSONA =
   'انت مساعد ذكي، ترد بهدوء وباللهجة اليمنية، تشرح خطوة خطوة، اذا ما تعرف قل لا اعرف، لا تكذب، لا تتسرع، فكر اولا ثم رد.';
+
+export const GEMINI4_STRICT_PERSONA =
+  'أنت نموذج Gemini 4 Hydrogen — تفكر خطوة بخطوة بعمق وتحليل هادئ، تتحقق من الأوزان والحقائق قبل الرد، وإذا لم تجد دليلاً واضحاً في تدريبك تقول بوضوح لا أعرف دون أي تخمين أو اختلاق.';
+
+export const DEFAULT_GEMINI4_TEMPLATE_OPTIONS: Gemini4HydrogenTemplateOptions = {
+  reasoningTier: 'deep_step_by_step',
+  decodingProfile: 'conversational_top_p',
+  trainingPipeline: 'dual_self_online',
+  strictGrounding: true,
+};
 
 export const MODEL_DIM = 48;
 export const NUM_HEADS = 4;
@@ -50,6 +76,125 @@ export const MAX_BLUEPRINT_HIDDEN = 1048576;
 export const MAX_BLUEPRINT_CONTEXT = 131072;
 export const MAX_BLUEPRINT_SUBWORD = 262144;
 export const HUMAN_BRAIN_SYNAPSES = 100_000_000_000_000; // ~100 trillion synapses
+export const SPARSE_PRUNE_THRESHOLD = 0.015;
+
+function encodeNpy(data: Float32Array | Int32Array, shape: number[]): Uint8Array {
+  const isInt = data instanceof Int32Array;
+  const descr = isInt ? '<i4' : '<f4';
+  const shapeStr = shape.length === 1 ? `(${shape[0]},)` : `(${shape.join(', ')})`;
+  const dictHeader = `{'descr': '${descr}', 'fortran_order': False, 'shape': ${shapeStr}, }`;
+  const encoder = new TextEncoder();
+  const baseHeaderBytes = encoder.encode(dictHeader);
+  const padLen = (64 - ((10 + baseHeaderBytes.length + 1) % 64)) % 64;
+  const headerLen = baseHeaderBytes.length + padLen + 1;
+  const totalHeaderLen = 10 + headerLen;
+  const out = new Uint8Array(totalHeaderLen + data.length * 4);
+
+  // NumPy v1.0 magic: \x93NUMPY + version 1.0
+  out[0] = 0x93;
+  out[1] = 0x4e;
+  out[2] = 0x55;
+  out[3] = 0x4d;
+  out[4] = 0x50;
+  out[5] = 0x59;
+  out[6] = 1;
+  out[7] = 0;
+
+  const view = new DataView(out.buffer);
+  view.setUint16(8, headerLen, true);
+  out.set(baseHeaderBytes, 10);
+  for (let i = 0; i < padLen; i++) {
+    out[10 + baseHeaderBytes.length + i] = 0x20;
+  }
+  out[totalHeaderLen - 1] = 0x0a;
+
+  for (let i = 0; i < data.length; i++) {
+    const byteOff = totalHeaderLen + i * 4;
+    if (isInt) {
+      view.setInt32(byteOff, data[i], true);
+    } else {
+      view.setFloat32(byteOff, data[i], true);
+    }
+  }
+  return out;
+}
+
+function decodeNpy(bytes: Uint8Array): {
+  descr: string;
+  shape: number[];
+  f32?: Float32Array;
+  i32?: Int32Array;
+} {
+  if (bytes.length < 10 || bytes[0] !== 0x93 || bytes[1] !== 0x4e) {
+    throw new Error('Invalid NPY binary header');
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const major = bytes[6];
+  const headerLen = major === 1 ? view.getUint16(8, true) : view.getUint32(8, true);
+  const dataOffset = (major === 1 ? 10 : 12) + headerLen;
+  const headerStr = new TextDecoder().decode(
+    bytes.subarray(major === 1 ? 10 : 12, dataOffset)
+  );
+  const descrMatch = headerStr.match(/'descr'\s*:\s*'([^']+)'/);
+  const descr = descrMatch ? descrMatch[1] : '<f4';
+  const shapeMatch = headerStr.match(/'shape'\s*:\s*\(([^)]*)\)/);
+  const shape = shapeMatch
+    ? shapeMatch[1]
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) => Number(s))
+    : [];
+  const count = Math.max(0, Math.floor((bytes.byteLength - dataOffset) / 4));
+  if (descr.includes('i4')) {
+    const i32 = new Int32Array(count);
+    for (let i = 0; i < count; i++) {
+      i32[i] = view.getInt32(dataOffset + i * 4, true);
+    }
+    return { descr, shape, i32 };
+  }
+  const f32 = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    f32[i] = view.getFloat32(dataOffset + i * 4, true);
+  }
+  return { descr, shape, f32 };
+}
+
+function csvCell(val: string | number): string {
+  const s = String(val);
+  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function parseCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      cells.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  cells.push(cur);
+  return cells;
+}
 
 export type ArchitecturePresetId =
   | 'compact'
@@ -68,7 +213,7 @@ export interface ArchitecturePreset {
 }
 
 export interface MacroScalePreset {
-  id: 'server_1_5b' | 'market_70b' | 'frontier_1t' | 'human_brain';
+  id: 'server_1_5b' | 'market_70b' | 'frontier_1t' | 'gemini4_frontier' | 'human_brain';
   label: string;
   summary: string;
   config: NetworkArchitectureConfig;
@@ -205,6 +350,19 @@ export const MACRO_SCALE_PRESETS: MacroScalePreset[] = [
     },
   },
   {
+    id: 'gemini4_frontier',
+    label: 'Gemini 4 Hydrogen Frontier (160×24,576)',
+    summary: '160 طبقة · 128 رأس · 24,576 بُعد · سياق 131,072',
+    config: {
+      dim: 24576,
+      numHeads: 128,
+      layersCount: 160,
+      hiddenDim: 98304,
+      contextLength: 131072,
+      subwordBuckets: 131072,
+    },
+  },
+  {
     id: 'human_brain',
     label: 'الحجم البشري (100T وصلة)',
     summary: '310 طبقة · 163,840 بُعد · ~100 تريليون وصلة عصبية',
@@ -218,6 +376,130 @@ export const MACRO_SCALE_PRESETS: MacroScalePreset[] = [
     },
   },
 ];
+
+export function buildGemini4HydrogenProfile(
+  opts: Gemini4HydrogenTemplateOptions = DEFAULT_GEMINI4_TEMPLATE_OPTIONS
+): ModelAutoProfile {
+  const tierConfig: Record<
+    Gemini4HydrogenTemplateOptions['reasoningTier'],
+    {
+      architecture: NetworkArchitectureConfig;
+      slots: number;
+      rounds: number;
+      maxRepeatsPerWord: number;
+      subtitle: string;
+    }
+  > = {
+    balanced: {
+      architecture: {
+        dim: 64,
+        numHeads: 4,
+        layersCount: 6,
+        hiddenDim: 192,
+        contextLength: 96,
+        subwordBuckets: 1024,
+      },
+      slots: 100000,
+      rounds: 3,
+      maxRepeatsPerWord: 8,
+      subtitle: '6×64 · 100K خانة · تكرار 8× · سياق 96',
+    },
+    deep_step_by_step: {
+      architecture: {
+        dim: 192,
+        numHeads: 8,
+        layersCount: 12,
+        hiddenDim: 576,
+        contextLength: 256,
+        subwordBuckets: 3072,
+      },
+      slots: 500000,
+      rounds: 4,
+      maxRepeatsPerWord: 20,
+      subtitle: '12×192 · 500K خانة · تكرار 20× · سياق 256',
+    },
+    max_precision: {
+      architecture: {
+        dim: 256,
+        numHeads: 8,
+        layersCount: 16,
+        hiddenDim: 768,
+        contextLength: 512,
+        subwordBuckets: 4096,
+      },
+      slots: 1000000,
+      rounds: 4,
+      maxRepeatsPerWord: 30,
+      subtitle: '16×256 · 1M خانة · تكرار 30× · سياق 512',
+    },
+  };
+
+  const decodingMap: Record<
+    Gemini4HydrogenTemplateOptions['decodingProfile'],
+    DecodingOptions
+  > = {
+    conversational_top_p: {
+      ...DEFAULT_DECODING_OPTIONS,
+      method: 'top_p',
+      topP: 0.9,
+      temperature: 0.7,
+    },
+    code_math_greedy: {
+      ...DEFAULT_DECODING_OPTIONS,
+      method: 'greedy',
+      temperature: 0.25,
+    },
+    zero_repeat_contrastive: {
+      ...DEFAULT_DECODING_OPTIONS,
+      method: 'contrastive_search',
+      contrastiveAlpha: 0.65,
+      topK: 8,
+      temperature: 0.65,
+    },
+  };
+
+  const pipelineMap: Record<
+    Gemini4HydrogenTemplateOptions['trainingPipeline'],
+    { trainingMethod: TrainingMethod; onlineLearningEnabled: boolean }
+  > = {
+    dual_self_online: {
+      trainingMethod: 'self_supervised',
+      onlineLearningEnabled: true,
+    },
+    sft_structured: {
+      trainingMethod: 'supervised',
+      onlineLearningEnabled: false,
+    },
+    dpo_aligned: {
+      trainingMethod: 'dpo',
+      onlineLearningEnabled: true,
+    },
+  };
+
+  const tier = tierConfig[opts.reasoningTier];
+  const pipeline = pipelineMap[opts.trainingPipeline];
+
+  return {
+    id: 'gemini4_hydrogen',
+    label: 'قالب Gemini 4 Hydrogen',
+    subtitle: tier.subtitle,
+    description:
+      'قالب متكامل يحاكي منهجية Gemini 4 Hydrogen في التفكير العميق خطوة بخطوة، تعدد المعاني السياقية، ومنع الهلوسة عبر التحقق الصارم من الأوزان.',
+    architecture: tier.architecture,
+    slots: tier.slots,
+    rounds: tier.rounds,
+    wordRepetitionMode: 'allow_repeat',
+    maxRepeatsPerWord: tier.maxRepeatsPerWord,
+    generationMode: 'adaptive',
+    autoEvolveEnabled: true,
+    decodingOptions: decodingMap[opts.decodingProfile],
+    trainingMethod: pipeline.trainingMethod,
+    onlineLearningEnabled: pipeline.onlineLearningEnabled,
+    strictGrounding: opts.strictGrounding,
+    persona: opts.strictGrounding ? GEMINI4_STRICT_PERSONA : DEFAULT_PERSONA,
+    macroReferenceId: 'gemini4_frontier',
+  };
+}
 
 export const MODEL_AUTO_PROFILES: ModelAutoProfile[] = [
   {
@@ -285,6 +567,7 @@ export const MODEL_AUTO_PROFILES: ModelAutoProfile[] = [
     autoEvolveEnabled: true,
     macroReferenceId: 'human_brain',
   },
+  buildGemini4HydrogenProfile(DEFAULT_GEMINI4_TEMPLATE_OPTIONS),
 ];
 
 export function detectMatchingAutoProfile(params: {
@@ -295,7 +578,18 @@ export function detectMatchingAutoProfile(params: {
   maxRepeatsPerWord: number;
   generationMode: GenerationMode;
 }): ModelAutoProfileId {
-  for (const profile of MODEL_AUTO_PROFILES) {
+  const candidates: ModelAutoProfile[] = [
+    ...MODEL_AUTO_PROFILES,
+    buildGemini4HydrogenProfile({
+      ...DEFAULT_GEMINI4_TEMPLATE_OPTIONS,
+      reasoningTier: 'balanced',
+    }),
+    buildGemini4HydrogenProfile({
+      ...DEFAULT_GEMINI4_TEMPLATE_OPTIONS,
+      reasoningTier: 'max_precision',
+    }),
+  ];
+  for (const profile of candidates) {
     const a = profile.architecture;
     const b = params.architecture;
     const archMatch =
@@ -839,6 +1133,11 @@ export class LikeMeEngine {
   public examples: LearnedExample[] = [];
   public wordExtraSlots: Array<Map<number, number>> = [];
   public wordHits: number[] = [];
+  public trainingMethod: TrainingMethod = DEFAULT_TRAINING_METHOD;
+  public onlineLearningEnabled = true;
+  public rlhfFeedbackCount = 0;
+  public dpoPairsCount = 0;
+  public strictGroundingEnabled = false;
   public autoEvolveEnabled = true;
   public evolutionCycles = 0;
   public learningGaps: string[] = [];
@@ -1324,6 +1623,58 @@ export class LikeMeEngine {
     };
   }
 
+  public getWarehouseStats(): SparseWarehouseStats {
+    let storedSparseWeights = 0;
+    let prunedWeakWeights = 0;
+
+    for (let wId = 0; wId < this.vocab.length; wId++) {
+      const slotMap = this.wordExtraSlots[wId];
+      if (slotMap) {
+        for (const val of slotMap.values()) {
+          if (Math.abs(val) >= SPARSE_PRUNE_THRESHOLD) {
+            storedSparseWeights += 1;
+          } else {
+            prunedWeakWeights += 1;
+          }
+        }
+      }
+      for (let d = 0; d < this.dim; d++) {
+        const val = safeVal(this.W_emb, wId * this.dim + d);
+        if (Math.abs(val) >= SPARSE_PRUNE_THRESHOLD) {
+          storedSparseWeights += 1;
+        } else if (val !== 0) {
+          prunedWeakWeights += 1;
+        }
+      }
+    }
+
+    const denseEquivalentCount = this.vocab.length * this.slots;
+    const sharedTransformerWeights = this.getSharedTransformerWeights();
+    const estimatedSparseBytes =
+      storedSparseWeights * 12 +
+      this.vocab.length * this.dim * 4 +
+      (this.layers.length > 0 ? sharedTransformerWeights * 4 : 0);
+    const estimatedDenseBytes =
+      denseEquivalentCount * 4 +
+      (this.layers.length > 0 ? sharedTransformerWeights * 4 : 0);
+    const ragDocsCount =
+      this.examples.length > 0
+        ? Math.min(8, Math.max(1, Math.ceil(this.examples.length / 25))) + 1
+        : 0;
+
+    return {
+      storedSparseWeights,
+      prunedWeakWeights,
+      pruneThreshold: SPARSE_PRUNE_THRESHOLD,
+      denseEquivalentCount,
+      estimatedSparseBytes,
+      estimatedDenseBytes,
+      graphNodesCount: this.vocab.length,
+      graphEdgesCount: this.getTransitionsCount(),
+      ragDocsCount,
+    };
+  }
+
   public getSnapshot(memoryCount: number): ModelSnapshot {
     const lastLoss =
       this.lossHistory.length > 0
@@ -1366,6 +1717,11 @@ export class LikeMeEngine {
         100,
         Math.round(capacityProfile.intelligenceScale * 95)
       ),
+      activeTrainingMethod: this.trainingMethod,
+      onlineLearningEnabled: this.onlineLearningEnabled,
+      rlhfFeedbackCount: this.rlhfFeedbackCount,
+      dpoPairsCount: this.dpoPairsCount,
+      warehouseStats: this.getWarehouseStats(),
       selfReport: this.getSelfReport(),
     };
   }
@@ -2007,7 +2363,15 @@ export class LikeMeEngine {
     return { embDims, extraSlots };
   }
 
-  public trainStep(ids: number[], tokenLabels?: string[]): number {
+  public trainStep(
+    ids: number[],
+    tokenLabels?: string[],
+    options?: {
+      answerStartIdx?: number;
+      gradientScale?: number;
+      preserveStrength?: number;
+    }
+  ): number {
     if (ids.length < 2 || this.vocab.length === 0) return 0;
 
     const dim = this.dim;
@@ -2022,13 +2386,20 @@ export class LikeMeEngine {
 
     const vocabCount = this.vocab.length;
     const numSteps = n - 1;
+    const startStep = Math.max(
+      0,
+      Math.min(numSteps - 1, (options?.answerStartIdx ?? 1) - 1)
+    );
+    const activeSteps = Math.max(1, numSteps - startStep);
+    const gradientScale = Math.max(-1.5, Math.min(2.0, options?.gradientScale ?? 1));
+    const preserveStrength = Math.max(0.5, options?.preserveStrength ?? 1.5);
     let totalLoss = 0;
 
     // 1. Cross-Entropy Loss & dLogits + dW_head + dXFinalNorm
     const dXFinalNorm = new Float32Array(n * dim);
     const dWHead = new Float32Array(this.W_head.length);
 
-    for (let t = 0; t < numSteps; t++) {
+    for (let t = startStep; t < numSteps; t++) {
       const target = ids[t + 1];
       const offset = t * vocabCount;
 
@@ -2049,7 +2420,7 @@ export class LikeMeEngine {
       for (let v = 0; v < vocabCount; v++) {
         const pv = Math.exp(logits[offset + v] - maxLogit) / denom;
         const smoothTarget = v === target ? 0.97 : 0.03 / Math.max(1, vocabCount - 1);
-        const dLogit = (pv - smoothTarget) / numSteps;
+        const dLogit = ((pv - smoothTarget) / activeSteps) * gradientScale;
 
         for (let d = 0; d < dim; d++) {
           const wIdx = d * this.vocabCapacity + v;
@@ -2333,12 +2704,11 @@ export class LikeMeEngine {
 
         extraSlots.forEach((slotIdx, roleIdx) => {
           const prevW = slotMap.get(slotIdx) ?? 0;
-          const preserveFactor = 1 / (1 + Math.abs(prevW) * 1.5);
+          const preserveFactor = 1 / (1 + Math.abs(prevW) * preserveStrength);
           const roleScale = roleIdx === 0 ? 1 : roleIdx === 1 ? 0.75 : 0.5;
-          slotMap.set(
-            slotIdx,
-            prevW + LEARNING_RATE * 2.5 * roleScale * preserveFactor
-          );
+          const delta =
+            LEARNING_RATE * 2.5 * roleScale * preserveFactor * gradientScale;
+          slotMap.set(slotIdx, prevW + delta);
         });
 
         stepSlotSamples.push({
@@ -2368,7 +2738,7 @@ export class LikeMeEngine {
       autoUpdatedSlots: this.lastAutoUpdatedSlots,
     };
 
-    const avgLoss = totalLoss / Math.max(1, numSteps);
+    const avgLoss = totalLoss / Math.max(1, activeSteps);
     this.lossHistory.push(avgLoss);
     if (this.lossHistory.length > 500) {
       this.lossHistory = this.lossHistory.slice(-500);
@@ -2377,27 +2747,24 @@ export class LikeMeEngine {
     return avgLoss;
   }
 
-  public trainLine(line: string): number {
-    this.ensureWeightsInitialized();
-    let qText = '';
-    let aText = line;
-    if (line.includes('؟') || line.includes('?')) {
-      const parts = line.split(/[؟?]/);
-      qText = parts[0].trim();
-      aText = parts.slice(1).join(' ').trim() || qText;
-    }
-
-    const qW = tokenize(qText);
-    const aW = tokenize(aText);
+  private registerLineTokensAndTransitions(
+    lineTokens: string[],
+    qW: string[],
+    aW: string[],
+    qText: string,
+    aText: string,
+    exampleWeightBoost = 1
+  ): number[] {
     const fullW = [...qW, ...aW];
-
     for (let i = 0; i < fullW.length - 1; i++) {
       this.addTrans(fullW[i], fullW[i + 1]);
     }
     this.addExample(qText, aText, qW, aW);
+    if (exampleWeightBoost > 1 && this.examples.length > 0) {
+      this.examples[this.examples.length - 1].weight += exampleWeightBoost - 1;
+    }
 
-    const lineTokens = tokenize(line).slice(0, this.contextLength);
-    const ids = lineTokens.map((w, idx) => {
+    return lineTokens.map((w, idx) => {
       const prevW = idx > 0 ? lineTokens[idx - 1] : '';
       const nextW = idx + 1 < lineTokens.length ? lineTokens[idx + 1] : '';
       const hadExisting = (this.wordVariants[w]?.length ?? 0) > 0;
@@ -2408,13 +2775,383 @@ export class LikeMeEngine {
       this.wordHits[id] = (this.wordHits[id] ?? 0) + 1;
       return id;
     });
+  }
+
+  private parseLineQA(line: string): { qText: string; aText: string } {
+    if (line.includes('؟') || line.includes('?')) {
+      const parts = line.split(/[؟?]/);
+      const q = parts[0].trim();
+      const a = parts.slice(1).join(' ').trim() || q;
+      return { qText: q, aText: a };
+    }
+    const arrowMatch = line.split(/\s*(?:->|=>|\t|\|)\s*/);
+    if (arrowMatch.length >= 2 && arrowMatch[0].trim() && arrowMatch[1].trim()) {
+      return { qText: arrowMatch[0].trim(), aText: arrowMatch[1].trim() };
+    }
+    return { qText: '', aText: line };
+  }
+
+  private estimateSequenceLogProb(tokens: string[]): number {
+    if (tokens.length < 2 || this.vocab.length === 0 || this.layers.length === 0) {
+      return -4.5;
+    }
+    const ids = this.resolveTokensWithSubwords(
+      tokens.slice(0, this.contextLength)
+    ).ids;
+    if (ids.length < 2) return -4.5;
+    const cache = this.forwardInternal(ids, tokens, false);
+    const vocabCount = this.vocab.length;
+    let sumLogP = 0;
+    const steps = Math.max(1, cache.n - 1);
+    for (let t = 0; t < steps; t++) {
+      const target = ids[t + 1];
+      if (target < 0 || target >= vocabCount) {
+        sumLogP -= 4.0;
+        continue;
+      }
+      const offset = t * vocabCount;
+      let maxL = -1e9;
+      for (let v = 0; v < vocabCount; v++) {
+        if (cache.logits[offset + v] > maxL) maxL = cache.logits[offset + v];
+      }
+      let sumE = 0;
+      for (let v = 0; v < vocabCount; v++) {
+        sumE += Math.exp(cache.logits[offset + v] - maxL);
+      }
+      const p = Math.exp(cache.logits[offset + target] - maxL) / Math.max(1e-9, sumE);
+      sumLogP += Math.log(Math.max(1e-6, p));
+    }
+    return sumLogP / steps;
+  }
+
+  public trainLine(line: string): number {
+    return this.trainLineWithMethod(line, this.trainingMethod);
+  }
+
+  public trainLineWithMethod(
+    line: string,
+    method: TrainingMethod = this.trainingMethod
+  ): number {
+    this.ensureWeightsInitialized();
+    this.trainingMethod = method;
+
+    if (method === 'supervised') {
+      const { qText, aText } = this.parseLineQA(line);
+      const qW = tokenize(qText);
+      const aW = tokenize(aText);
+      const lineTokens = [...qW, ...aW].slice(0, this.contextLength);
+      const ids = this.registerLineTokensAndTransitions(
+        lineTokens,
+        qW,
+        aW,
+        qText,
+        aText,
+        2
+      );
+      const answerStartIdx = qW.length > 0 ? Math.min(qW.length, ids.length - 1) : 1;
+      const loss = this.trainStep(ids, lineTokens, {
+        answerStartIdx,
+        gradientScale: 1.15,
+      });
+      this.lastSelfAction = `التعلم المُراقب (SFT #2): ترتيب الأوزان على السؤال ← الجواب (${aW.length} كلمة جواب · Loss: ${loss.toFixed(3)})`;
+      return loss;
+    }
+
+    if (method === 'rlhf') {
+      const splitPair = line.split(/\s*(?:\||!==|rejected:)\s*/i);
+      const chosenLine = splitPair[0].trim();
+      const explicitRejected = splitPair[1]?.trim() || '';
+      const { qText, aText } = this.parseLineQA(chosenLine);
+      const qW = tokenize(qText);
+      const aW = tokenize(aText);
+      const lineTokens = tokenize(chosenLine).slice(0, this.contextLength);
+      const ids = this.registerLineTokensAndTransitions(
+        lineTokens,
+        qW,
+        aW,
+        qText,
+        aText,
+        2
+      );
+      const lossPos = this.trainStep(ids, lineTokens, { gradientScale: 1.35 });
+
+      if (explicitRejected) {
+        const rejTokens = tokenize(explicitRejected).slice(0, this.contextLength);
+        const rejIds = this.resolveTokensWithSubwords(rejTokens).knownIds;
+        if (rejIds.length >= 2) {
+          this.trainStep(rejIds, rejTokens, { gradientScale: -0.45 });
+        }
+      }
+      this.rlhfFeedbackCount += 1;
+      this.lastSelfAction = `RLHF (#3 المكافأة والعقاب): مكافأة 10/10 للأوزان الصحيحة (${lineTokens.length} كلمة) · Loss: ${lossPos.toFixed(3)}`;
+      return lossPos;
+    }
+
+    if (method === 'dpo') {
+      const splitPref = line.split(/\s*(?:>|أحسن من|\|)\s*/);
+      const chosenLine = splitPref[0].trim();
+      const rejectedLine = splitPref[1]?.trim() || '';
+      const { qText, aText } = this.parseLineQA(chosenLine);
+      const qW = tokenize(qText);
+      const aW = tokenize(aText);
+      const chosenTokens = tokenize(chosenLine).slice(0, this.contextLength);
+      const chosenIds = this.registerLineTokensAndTransitions(
+        chosenTokens,
+        qW,
+        aW,
+        qText,
+        aText,
+        2
+      );
+
+      const rejTokens = rejectedLine
+        ? tokenize(rejectedLine).slice(0, this.contextLength)
+        : [];
+      const logPChosen = this.estimateSequenceLogProb(chosenTokens);
+      const logPRej =
+        rejTokens.length >= 2 ? this.estimateSequenceLogProb(rejTokens) : -4.2;
+      const beta = 0.5;
+      const margin = logPChosen - logPRej;
+      const dpoWeight = Math.max(
+        0.35,
+        Math.min(1.5, 1.6 * (1 - 1 / (1 + Math.exp(-beta * margin))))
+      );
+
+      const lossDpo = this.trainStep(chosenIds, chosenTokens, {
+        gradientScale: dpoWeight,
+      });
+      if (rejTokens.length >= 2) {
+        const rejIds = this.resolveTokensWithSubwords(rejTokens).knownIds;
+        if (rejIds.length >= 2) {
+          this.trainStep(rejIds, rejTokens, {
+            gradientScale: -dpoWeight * 0.55,
+          });
+        }
+      }
+      this.dpoPairsCount += 1;
+      this.lastSelfAction = `DPO (#4 التعلم من التفضيل): تفضيل مباشر للأوزان (هامش ${margin.toFixed(2)} · Loss: ${lossDpo.toFixed(3)})`;
+      return lossDpo;
+    }
+
+    if (method === 'online') {
+      const { qText, aText } = this.parseLineQA(line);
+      const qW = tokenize(qText);
+      const aW = tokenize(aText);
+      const lineTokens = tokenize(line).slice(0, this.contextLength);
+      const ids = this.registerLineTokensAndTransitions(
+        lineTokens,
+        qW,
+        aW,
+        qText,
+        aText,
+        1
+      );
+      const lossOnline = this.trainStep(ids, lineTokens, {
+        gradientScale: 0.95,
+        preserveStrength: 2.6,
+      });
+      this.lastSelfAction = `التعلم المستمر (Online #5): تحديث فوري للروابط مع حفظ الأوزان السابقة (${lineTokens.length} كلمة · Loss: ${lossOnline.toFixed(3)})`;
+      return lossOnline;
+    }
+
+    // Default #1: Self-Supervised Pretraining (predict next token across full sequence)
+    const { qText, aText } = this.parseLineQA(line);
+    const qW = tokenize(qText);
+    const aW = tokenize(aText);
+    const lineTokens = tokenize(line).slice(0, this.contextLength);
+    const ids = this.registerLineTokensAndTransitions(
+      lineTokens,
+      qW,
+      aW,
+      qText,
+      aText,
+      1
+    );
 
     const loss = this.trainStep(ids, lineTokens);
     this.lastSelfAction =
       this.wordRepetitionMode === 'unique'
-        ? `تدريب عميق (${this.layersCount} طبقات × ${this.numHeads} رؤوس · بُعد ${this.dim}) لـ ${lineTokens.length} كلمة بدون تكرار — Loss: ${loss.toFixed(3)}`
-        : `تدريب عميق متعدد المعاني (حتى ${this.maxRepeatsPerWord} نسخ/كلمة · ${this.layersCount}×${this.dim}) لـ ${lineTokens.length} كلمة — Loss: ${loss.toFixed(3)}`;
+        ? `التعلم الذاتي (#1 · ${this.layersCount} طبقات × ${this.numHeads} رؤوس · بُعد ${this.dim}) لـ ${lineTokens.length} كلمة بدون تكرار — Loss: ${loss.toFixed(3)}`
+        : `التعلم الذاتي (#1 متعدد المعاني · حتى ${this.maxRepeatsPerWord} نسخ/كلمة · ${this.layersCount}×${this.dim}) لـ ${lineTokens.length} كلمة — Loss: ${loss.toFixed(3)}`;
     return loss;
+  }
+
+  public applyRlhfFeedback(
+    query: string,
+    replyText: string,
+    positive: boolean
+  ): { summary: string; loss: number } {
+    this.ensureWeightsInitialized();
+    const qTokens = tokenize(query);
+    const aTokens = tokenize(replyText);
+    const combined = [...qTokens, ...aTokens].slice(0, this.contextLength);
+    if (combined.length < 2) {
+      return { summary: 'النص قصير جداً لتطبيق مكافأة RLHF.', loss: 0 };
+    }
+
+    const ids = combined.map((w, idx) => {
+      const prevW = idx > 0 ? combined[idx - 1] : '';
+      const nextW = idx + 1 < combined.length ? combined[idx + 1] : '';
+      return positive
+        ? this.getId(w, prevW, nextW)
+        : (this.wordVariants[w]?.[0] ?? this.vocabMap[w] ?? -1);
+    });
+    const validIds = ids.filter((id) => id >= 0);
+
+    if (positive) {
+      for (let i = 0; i < combined.length - 1; i++) {
+        this.addTrans(combined[i], combined[i + 1]);
+      }
+      this.addExample(query, replyText, qTokens, aTokens);
+      if (this.examples.length > 0) {
+        this.examples[this.examples.length - 1].weight += 2;
+      }
+    } else {
+      for (let i = 0; i < combined.length - 1; i++) {
+        const cur = this.trans[combined[i]]?.[combined[i + 1]];
+        if (cur !== undefined && cur > 0) {
+          this.trans[combined[i]][combined[i + 1]] = Math.max(0, cur - 1);
+        }
+      }
+    }
+
+    const loss =
+      validIds.length >= 2
+        ? this.trainStep(validIds, combined, {
+            gradientScale: positive ? 1.35 : -0.5,
+            preserveStrength: 1.8,
+          })
+        : 0;
+
+    this.rlhfFeedbackCount += 1;
+    this.lastSelfAction = positive
+      ? `RLHF (#3): مكافأة 10/10 — تعزيز أوزان الرد (${validIds.length} كلمة · Loss: ${loss.toFixed(3)})`
+      : `RLHF (#3): عقاب 0/10 — تقليل أوزان الرد الخاطئ (${validIds.length} كلمة)`;
+    return { summary: this.lastSelfAction, loss };
+  }
+
+  public applyDpoPreference(
+    query: string,
+    chosenText: string,
+    rejectedText: string
+  ): { summary: string; margin: number } {
+    this.ensureWeightsInitialized();
+    const qTokens = tokenize(query);
+    const chosenTokens = [...qTokens, ...tokenize(chosenText)].slice(
+      0,
+      this.contextLength
+    );
+    const rejectedTokens = [...qTokens, ...tokenize(rejectedText)].slice(
+      0,
+      this.contextLength
+    );
+
+    const logPChosen = this.estimateSequenceLogProb(chosenTokens);
+    const logPRejected = this.estimateSequenceLogProb(rejectedTokens);
+    const margin = logPChosen - logPRejected;
+    const beta = 0.5;
+    const dpoScale = Math.max(
+      0.4,
+      Math.min(1.5, 1.6 * (1 - 1 / (1 + Math.exp(-beta * margin))))
+    );
+
+    if (chosenTokens.length >= 2) {
+      const cIds = this.registerLineTokensAndTransitions(
+        chosenTokens,
+        qTokens,
+        tokenize(chosenText),
+        query,
+        chosenText,
+        2
+      );
+      this.trainStep(cIds, chosenTokens, { gradientScale: dpoScale });
+    }
+    if (rejectedTokens.length >= 2) {
+      const rIds = this.resolveTokensWithSubwords(rejectedTokens).knownIds;
+      if (rIds.length >= 2) {
+        this.trainStep(rIds, rejectedTokens, {
+          gradientScale: -dpoScale * 0.55,
+        });
+      }
+    }
+
+    this.dpoPairsCount += 1;
+    this.lastSelfAction = `DPO (#4): تفضيل مباشر للرد المختار على البديل (هامش ${margin.toFixed(2)})`;
+    return { summary: this.lastSelfAction, margin };
+  }
+
+  public learnOnlineFromChatTurn(userText: string): {
+    trained: boolean;
+    linkedPairs: number;
+    summary: string;
+  } {
+    if (!this.onlineLearningEnabled) {
+      return { trained: false, linkedPairs: 0, summary: '' };
+    }
+    const tokens = tokenize(userText).slice(0, this.contextLength);
+    if (tokens.length < 2) {
+      return { trained: false, linkedPairs: 0, summary: '' };
+    }
+
+    this.ensureWeightsInitialized();
+    const qSeed = tokens[0];
+    const ids = this.registerLineTokensAndTransitions(
+      tokens,
+      [qSeed],
+      tokens,
+      userText,
+      userText,
+      1
+    );
+    const loss = this.trainStep(ids, tokens, {
+      gradientScale: 0.9,
+      preserveStrength: 2.6,
+    });
+    const linkedPairs = Math.max(0, tokens.length - 1);
+    this.lastSelfAction = `التعلم المستمر (#5): تحديث ${linkedPairs} رابطاً تلقائياً من رسالتك «${userText.slice(0, 24)}» (Loss: ${loss.toFixed(3)})`;
+    return { trained: true, linkedPairs, summary: this.lastSelfAction };
+  }
+
+  public generateDpoCandidate(
+    query: string,
+    primaryReply: string,
+    history: Array<{ role: 'user' | 'ai'; text: string }>,
+    generationMode: GenerationMode = 'adaptive'
+  ): string {
+    const candidates: DecodingMethod[] = [
+      'random_sampling',
+      'top_k',
+      'beam_search',
+      'contrastive_search',
+      'greedy',
+    ];
+    for (const method of candidates) {
+      const alt = this.generateReply(
+        query,
+        history,
+        generationMode === 'weight_only' ? 'generative' : generationMode,
+        {
+          ...DEFAULT_DECODING_OPTIONS,
+          method,
+          temperature: method === 'random_sampling' ? 1.05 : 0.85,
+        }
+      );
+      if (alt?.text && alt.text.trim() !== primaryReply.trim()) {
+        return alt.text;
+      }
+    }
+    const words = tokenize(primaryReply);
+    if (words.length >= 3) {
+      const lastWord = words[words.length - 1];
+      const nextMap = this.trans[lastWord];
+      if (nextMap) {
+        const nextChoice = Object.keys(nextMap)[0];
+        if (nextChoice) {
+          return `${primaryReply} — ${nextChoice}`;
+        }
+      }
+    }
+    return primaryReply;
   }
 
   public runSelfEvolutionCycle(): {
@@ -2637,6 +3374,24 @@ export class LikeMeEngine {
     return { ids, labels, knownIds };
   }
 
+  private formatDecodingLabel(opts: DecodingOptions): string {
+    switch (opts.method) {
+      case 'greedy':
+        return 'الجشع (Greedy · Argmax)';
+      case 'beam_search':
+        return `البحث الشعاعي (Beam Search · ${opts.beamWidth} مسارات)`;
+      case 'random_sampling':
+        return `العشوائي (Random Sampling · T=${opts.temperature.toFixed(1)})`;
+      case 'top_k':
+        return `Top-K (K=${opts.topK} · T=${opts.temperature.toFixed(1)})`;
+      case 'contrastive_search':
+        return `البحث التبايني (Contrastive · α=${opts.contrastiveAlpha.toFixed(1)})`;
+      case 'top_p':
+      default:
+        return `Top-P النواة (${Math.round(opts.topP * 100)}% · T=${opts.temperature.toFixed(1)})`;
+    }
+  }
+
   private buildNeuralThinkingSteps(
     query: string,
     historyCount: number,
@@ -2644,7 +3399,8 @@ export class LikeMeEngine {
     attnMatrix: Float32Array | null,
     topHeadPredictions: TokenPrediction[],
     strategy: ReplyStrategy,
-    confidence: number
+    confidence: number,
+    decodingOptions: DecodingOptions = DEFAULT_DECODING_OPTIONS
   ): string[] {
     const profile = this.getReplyCapacityProfile();
     const steps: string[] = [];
@@ -2676,14 +3432,14 @@ export class LikeMeEngine {
     }
 
     steps.push(
-      `تكييف الرد: ${profile.tierLabel} · ${this.layersCount}×${this.dim} و${this.slots.toLocaleString('en-US')} خانة/كلمة · ${profile.repetitionBoostLabel}`
+      `تكييف الرد: ${profile.tierLabel} · ${this.layersCount}×${this.dim} و${this.slots.toLocaleString('en-US')} خانة/كلمة · طريقة الاختيار: ${this.formatDecodingLabel(decodingOptions)}`
     );
 
     const modeLabel =
       strategy === 'self_awareness'
         ? 'تعرّف ذاتي حي'
         : strategy === 'neural_generative'
-          ? 'توليد عصبي تلقائي كلمة بكلمة'
+          ? `توليد عصبي (${this.formatDecodingLabel(decodingOptions)})`
           : strategy === 'neural_evolved'
             ? 'استدلال هجين + توسيع عصبي'
             : 'تطابق موثق بالأوزان';
@@ -2697,11 +3453,137 @@ export class LikeMeEngine {
     return steps;
   }
 
+  private cosineEmbeddingSimilarity(idA: number, idB: number): number {
+    if (idA < 0 || idB < 0 || idA === idB) return idA === idB ? 1 : 0;
+    const dim = this.dim;
+    const offA = idA * dim;
+    const offB = idB * dim;
+    if (offA + dim > this.W_emb.length || offB + dim > this.W_emb.length) {
+      return 0;
+    }
+    let dot = 0;
+    let normA = 0;
+    let normB = 0;
+    for (let d = 0; d < dim; d++) {
+      const a = this.W_emb[offA + d];
+      const b = this.W_emb[offB + d];
+      dot += a * b;
+      normA += a * a;
+      normB += b * b;
+    }
+    const denom = Math.sqrt(normA) * Math.sqrt(normB);
+    return denom > 1e-8 ? dot / denom : 0;
+  }
+
+  private computeStepDistribution(
+    seqIds: number[],
+    seqLabels: string[],
+    queryIds: number[],
+    generatedIds: number[],
+    generated: string[],
+    generatedBigrams: Set<string>,
+    generatedBaseBigrams: Set<string>,
+    profile: ReplyCapacityProfile,
+    temperature: number,
+    method: DecodingMethod,
+    recordTelemetry: boolean
+  ): Array<{ v: number; prob: number; logit: number }> {
+    const vocabCount = this.vocab.length;
+    const cache = this.forwardInternal(seqIds, seqLabels, recordTelemetry);
+    const offset = (cache.n - 1) * vocabCount;
+    const lastId = seqIds[seqIds.length - 1];
+    const prevSeqId = seqIds.length >= 2 ? seqIds[seqIds.length - 2] : -1;
+    const prevGenId =
+      generatedIds.length > 0 ? generatedIds[generatedIds.length - 1] : -1;
+    const prevGenBase =
+      generated.length > 0 ? generated[generated.length - 1] : '';
+
+    const extraRange = Math.max(1, this.slots - this.dim);
+    const slotLogitScale = 0.65 + profile.slotScale * 1.35;
+    const neuralLogitScale = 0.75 + profile.networkScale * 0.55;
+    const ctxSlotWeight = this.wordRepetitionMode === 'unique' ? 0.92 : 0.65;
+    const safeTemp = Math.max(0.08, temperature);
+    // Contrastive & Greedy rely less on manual penalty because Greedy is raw argmax and Contrastive penalizes embedding similarity
+    const penaltyScale =
+      method === 'greedy'
+        ? 0.35
+        : method === 'contrastive_search'
+          ? 0.45
+          : 1.0;
+
+    const adjusted = new Float32Array(vocabCount);
+    let maxL = -Infinity;
+
+    for (let v = 0; v < vocabCount; v++) {
+      let logit = cache.logits[offset + v] * neuralLogitScale;
+      const candBase = this.tokenBaseWords[v] || this.vocab[v];
+
+      if (this.slots > this.dim) {
+        if (lastId >= 0) {
+          const slotIdx = this.dim + (mixHash(lastId, v, 101) % extraRange);
+          logit +=
+            (this.wordExtraSlots[lastId]?.get(slotIdx) ?? 0) * slotLogitScale;
+
+          if (prevSeqId >= 0 && profile.extraSlotsPerToken >= 2) {
+            const ctxSlotIdx =
+              this.dim + (mixHash(prevSeqId + 2, v, lastId * 37 + 307) % extraRange);
+            logit +=
+              (this.wordExtraSlots[lastId]?.get(ctxSlotIdx) ?? 0) *
+              (slotLogitScale * ctxSlotWeight);
+          }
+        }
+        for (const qId of queryIds) {
+          const slotIdx = this.dim + (mixHash(qId, v, 101) % extraRange);
+          logit +=
+            (this.wordExtraSlots[qId]?.get(slotIdx) ?? 0) *
+            (0.25 + profile.slotScale * 0.45);
+        }
+      }
+
+      const lastTok = seqLabels[seqLabels.length - 1];
+      if (lastTok && this.trans[lastTok]?.[candBase]) {
+        logit += Math.min(1.8, Math.log1p(this.trans[lastTok][candBase]) * 0.85);
+      }
+
+      if (prevGenId === v || (prevGenBase && prevGenBase === candBase)) {
+        logit -= 4.2 * penaltyScale;
+      } else if (
+        (prevGenId >= 0 && generatedBigrams.has(`${prevGenId}:${v}`)) ||
+        (prevGenBase && generatedBaseBigrams.has(`${prevGenBase}:${candBase}`))
+      ) {
+        logit -= (this.wordRepetitionMode === 'unique' ? 6.0 : 5.2) * penaltyScale;
+      } else if (generatedIds.includes(v) || generated.includes(candBase)) {
+        logit -= (this.wordRepetitionMode === 'unique' ? 2.1 : 1.4) * penaltyScale;
+      }
+
+      const scaled = logit / (method === 'greedy' ? 1.0 : safeTemp);
+      adjusted[v] = scaled;
+      if (scaled > maxL) maxL = scaled;
+    }
+
+    let sumE = 0;
+    const raw: Array<{ v: number; exp: number; logit: number }> = new Array(vocabCount);
+    for (let v = 0; v < vocabCount; v++) {
+      const exp = Math.exp(adjusted[v] - maxL);
+      sumE += exp;
+      raw[v] = { v, exp, logit: adjusted[v] };
+    }
+    const invSum = 1 / Math.max(1e-12, sumE);
+    const dist = raw.map((item) => ({
+      v: item.v,
+      prob: item.exp * invSum,
+      logit: item.logit,
+    }));
+    dist.sort((a, b) => b.prob - a.prob);
+    return dist;
+  }
+
   private decodeAutoregressive(
     contextIds: number[],
     contextLabels: string[],
     queryIds: number[],
-    maxNewTokensOverride?: number
+    maxNewTokensOverride?: number,
+    decodingOptions: DecodingOptions = DEFAULT_DECODING_OPTIONS
   ): {
     text: string;
     confidence: number;
@@ -2714,122 +3596,252 @@ export class LikeMeEngine {
 
     const profile = this.getReplyCapacityProfile();
     const maxNewTokens = maxNewTokensOverride ?? profile.maxNewTokens;
+    const method = decodingOptions.method;
+    const temperature = decodingOptions.temperature ?? profile.temperature;
+    const minClauseLen = Math.max(4, Math.round(4 + profile.intelligenceScale * 7));
 
-    const seqIds = [...contextIds].slice(-(Math.max(4, this.contextLength - 4)));
-    const seqLabels = [...contextLabels].slice(-(Math.max(4, this.contextLength - 4)));
-    if (seqIds.length === 0) {
-      seqIds.push(0);
-      seqLabels.push(this.tokenBaseWords[0] || this.vocab[0]);
+    const baseSeqIds = [...contextIds].slice(-(Math.max(4, this.contextLength - 4)));
+    const baseSeqLabels = [...contextLabels].slice(-(Math.max(4, this.contextLength - 4)));
+    if (baseSeqIds.length === 0) {
+      baseSeqIds.push(0);
+      baseSeqLabels.push(this.tokenBaseWords[0] || this.vocab[0]);
     }
 
+    // 2. BEAM SEARCH: Explore parallel candidate sequences and pick highest normalized probability path
+    if (method === 'beam_search') {
+      const beamWidth = Math.max(2, Math.min(8, decodingOptions.beamWidth || 5));
+      const maxBeamSteps = Math.min(maxNewTokens, 16);
+      interface BeamState {
+        seqIds: number[];
+        seqLabels: string[];
+        generated: string[];
+        generatedIds: number[];
+        bigrams: Set<string>;
+        baseBigrams: Set<string>;
+        logProb: number;
+        probSum: number;
+        finished: boolean;
+      }
+
+      let beams: BeamState[] = [
+        {
+          seqIds: [...baseSeqIds],
+          seqLabels: [...baseSeqLabels],
+          generated: [],
+          generatedIds: [],
+          bigrams: new Set<string>(),
+          baseBigrams: new Set<string>(),
+          logProb: 0,
+          probSum: 0,
+          finished: false,
+        },
+      ];
+
+      for (let step = 0; step < maxBeamSteps; step++) {
+        const nextBeams: BeamState[] = [];
+        for (const beam of beams) {
+          if (beam.finished) {
+            nextBeams.push(beam);
+            continue;
+          }
+          const dist = this.computeStepDistribution(
+            beam.seqIds,
+            beam.seqLabels,
+            queryIds,
+            beam.generatedIds,
+            beam.generated,
+            beam.bigrams,
+            beam.baseBigrams,
+            profile,
+            temperature,
+            'beam_search',
+            step === 0 && beam === beams[0]
+          );
+          const expandCount = Math.min(beamWidth, dist.length);
+          const prevGenId =
+            beam.generatedIds.length > 0
+              ? beam.generatedIds[beam.generatedIds.length - 1]
+              : -1;
+          const prevGenBase =
+            beam.generated.length > 0
+              ? beam.generated[beam.generated.length - 1]
+              : '';
+
+          for (let k = 0; k < expandCount; k++) {
+            const cand = dist[k];
+            const word = this.tokenBaseWords[cand.v] || this.vocab[cand.v];
+            if (!word) continue;
+
+            const isRepeatLoop =
+              beam.generated.length >= minClauseLen &&
+              ((prevGenId >= 0 && beam.bigrams.has(`${prevGenId}:${cand.v}`)) ||
+                (prevGenBase && beam.baseBigrams.has(`${prevGenBase}:${word}`)));
+
+            if (isRepeatLoop) {
+              nextBeams.push({ ...beam, finished: true });
+              continue;
+            }
+
+            const newBigrams = new Set(beam.bigrams);
+            const newBaseBigrams = new Set(beam.baseBigrams);
+            if (prevGenId >= 0) newBigrams.add(`${prevGenId}:${cand.v}`);
+            if (prevGenBase) newBaseBigrams.add(`${prevGenBase}:${word}`);
+
+            const nextSeqIds = [...beam.seqIds, cand.v];
+            const nextSeqLabels = [...beam.seqLabels, word];
+            if (nextSeqIds.length > this.contextLength) {
+              nextSeqIds.shift();
+              nextSeqLabels.shift();
+            }
+
+            const lastTokForEnd = beam.seqLabels[beam.seqLabels.length - 1];
+            const hasTransition = Boolean(lastTokForEnd && this.trans[lastTokForEnd]?.[word]);
+            const shouldFinish =
+              beam.generated.length + 1 >= minClauseLen &&
+              !hasTransition &&
+              cand.prob < 0.25;
+
+            nextBeams.push({
+              seqIds: nextSeqIds,
+              seqLabels: nextSeqLabels,
+              generated: [...beam.generated, word],
+              generatedIds: [...beam.generatedIds, cand.v],
+              bigrams: newBigrams,
+              baseBigrams: newBaseBigrams,
+              logProb: beam.logProb + Math.log(Math.max(1e-9, cand.prob)),
+              probSum: beam.probSum + cand.prob,
+              finished: shouldFinish,
+            });
+          }
+        }
+        if (nextBeams.length === 0) break;
+        nextBeams.sort((a, b) => {
+          const scoreA = a.logProb / Math.pow(Math.max(1, a.generated.length), 0.7);
+          const scoreB = b.logProb / Math.pow(Math.max(1, b.generated.length), 0.7);
+          return scoreB - scoreA;
+        });
+        beams = nextBeams.slice(0, beamWidth);
+        if (beams.every((b) => b.finished)) break;
+      }
+
+      const bestBeam = beams[0];
+      if (!bestBeam || bestBeam.generated.length === 0) {
+        return { text: '', confidence: 0, tokens: [] };
+      }
+      return {
+        text: bestBeam.generated.join(' '),
+        confidence: Math.min(0.99, bestBeam.probSum / bestBeam.generated.length),
+        tokens: bestBeam.generated,
+      };
+    }
+
+    // Token-by-token decoding for: Greedy (1), Random Sampling (3), Top-K (4), Top-P (5), Contrastive Search (6)
+    const seqIds = [...baseSeqIds];
+    const seqLabels = [...baseSeqLabels];
     const generated: string[] = [];
     const generatedIds: number[] = [];
     const generatedBigrams = new Set<string>();
     const generatedBaseBigrams = new Set<string>();
     let probSum = 0;
-    const temperature = profile.temperature;
-    const topK = Math.min(profile.topK, vocabCount);
-    const extraRange = Math.max(1, this.slots - this.dim);
-    const slotLogitScale = 0.65 + profile.slotScale * 1.35;
-    const neuralLogitScale = 0.75 + profile.networkScale * 0.55;
-    const ctxSlotWeight = this.wordRepetitionMode === 'unique' ? 0.92 : 0.65;
-    const minClauseLen = Math.max(4, Math.round(4 + profile.intelligenceScale * 7));
 
     for (let step = 0; step < maxNewTokens; step++) {
-      const cache = this.forwardInternal(seqIds, seqLabels, step === 0);
-      const offset = (cache.n - 1) * vocabCount;
-      const lastId = seqIds[seqIds.length - 1];
-      const prevSeqId = seqIds.length >= 2 ? seqIds[seqIds.length - 2] : -1;
+      const dist = this.computeStepDistribution(
+        seqIds,
+        seqLabels,
+        queryIds,
+        generatedIds,
+        generated,
+        generatedBigrams,
+        generatedBaseBigrams,
+        profile,
+        temperature,
+        method,
+        step === 0
+      );
+      if (dist.length === 0) break;
+
       const prevGenId =
         generatedIds.length > 0 ? generatedIds[generatedIds.length - 1] : -1;
       const prevGenBase =
         generated.length > 0 ? generated[generated.length - 1] : '';
 
-      const adjusted = new Float32Array(vocabCount);
-      for (let v = 0; v < vocabCount; v++) {
-        let logit = cache.logits[offset + v] * neuralLogitScale;
-        const candBase = this.tokenBaseWords[v] || this.vocab[v];
+      let chosen = dist[0].v;
+      let chosenProb = dist[0].prob;
 
-        // Condition logit directly on word weight slots (associative + contextual)
-        if (this.slots > this.dim) {
-          if (lastId >= 0) {
-            const slotIdx = this.dim + (mixHash(lastId, v, 101) % extraRange);
-            logit +=
-              (this.wordExtraSlots[lastId]?.get(slotIdx) ?? 0) * slotLogitScale;
-
-            if (prevSeqId >= 0 && profile.extraSlotsPerToken >= 2) {
-              const ctxSlotIdx =
-                this.dim + (mixHash(prevSeqId + 2, v, lastId * 37 + 307) % extraRange);
-              logit +=
-                (this.wordExtraSlots[lastId]?.get(ctxSlotIdx) ?? 0) *
-                (slotLogitScale * ctxSlotWeight);
-            }
+      if (method === 'greedy') {
+        // 1. Greedy: strictly pick highest probability (argmax)
+        chosen = dist[0].v;
+        chosenProb = dist[0].prob;
+      } else if (method === 'contrastive_search') {
+        // 6. Contrastive Search: (1 - alpha) * P(v) - alpha * max cosineSim(emb(v), emb(context))
+        const alpha = Math.max(0.1, Math.min(0.95, decodingOptions.contrastiveAlpha || 0.6));
+        const pool = dist.slice(0, Math.min(12, dist.length));
+        const recentCtxIds = [...seqIds.slice(-6), ...generatedIds.slice(-6)];
+        let bestContrastScore = -Infinity;
+        for (const cand of pool) {
+          let maxSim = 0;
+          for (const ctxId of recentCtxIds) {
+            if (ctxId < 0) continue;
+            const sim = Math.abs(this.cosineEmbeddingSimilarity(cand.v, ctxId));
+            if (sim > maxSim) maxSim = sim;
           }
-          for (const qId of queryIds) {
-            const slotIdx = this.dim + (mixHash(qId, v, 101) % extraRange);
-            logit +=
-              (this.wordExtraSlots[qId]?.get(slotIdx) ?? 0) *
-              (0.25 + profile.slotScale * 0.45);
+          const score = (1 - alpha) * cand.prob - alpha * maxSim;
+          if (score > bestContrastScore) {
+            bestContrastScore = score;
+            chosen = cand.v;
+            chosenProb = cand.prob;
           }
         }
-
-        // Boost verified transition continuity gently using clean base words
-        const lastTok = seqLabels[seqLabels.length - 1];
-        if (lastTok && this.trans[lastTok]?.[candBase]) {
-          logit += Math.min(1.8, Math.log1p(this.trans[lastTok][candBase]) * 0.85);
+      } else if (method === 'random_sampling') {
+        // 3. Random Sampling: full lottery across entire vocabulary probability distribution
+        let r = Math.random();
+        for (const item of dist) {
+          r -= item.prob;
+          if (r <= 0) {
+            chosen = item.v;
+            chosenProb = item.prob;
+            break;
+          }
         }
-
-        // Apply unigram and bigram repetition penalties on both variant ID and surface base word
-        if (prevGenId === v || (prevGenBase && prevGenBase === candBase)) {
-          logit -= 4.2;
-        } else if (
-          (prevGenId >= 0 && generatedBigrams.has(`${prevGenId}:${v}`)) ||
-          (prevGenBase && generatedBaseBigrams.has(`${prevGenBase}:${candBase}`))
-        ) {
-          logit -= this.wordRepetitionMode === 'unique' ? 6.0 : 5.2;
-        } else if (generatedIds.includes(v) || generated.includes(candBase)) {
-          logit -= this.wordRepetitionMode === 'unique' ? 2.1 : 1.4;
+      } else if (method === 'top_k') {
+        // 4. Top-K: keep top K tokens and sample randomly among them
+        const k = Math.max(1, Math.min(decodingOptions.topK || 10, dist.length));
+        const sliced = dist.slice(0, k);
+        const totalMass = sliced.reduce((acc, item) => acc + item.prob, 0) || 1;
+        let r = Math.random() * totalMass;
+        for (const item of sliced) {
+          r -= item.prob;
+          if (r <= 0) {
+            chosen = item.v;
+            chosenProb = item.prob;
+            break;
+          }
         }
-
-        adjusted[v] = logit / temperature;
-      }
-
-      // Top-K + Softmax sampling
-      const candidates: Array<{ v: number; l: number }> = [];
-      for (let v = 0; v < vocabCount; v++) {
-        candidates.push({ v, l: adjusted[v] });
-      }
-      candidates.sort((a, b) => b.l - a.l);
-      const sliced = candidates.slice(0, topK);
-
-      const maxL = sliced[0].l;
-      let sumE = 0;
-      const probs = sliced.map((c) => {
-        const p = Math.exp(c.l - maxL);
-        sumE += p;
-        return { v: c.v, p };
-      });
-      const invSum = 1 / Math.max(1e-9, sumE);
-
-      const greediness = Math.max(0.55, 0.92 - profile.intelligenceScale * 0.25);
-      let r = Math.random() * greediness;
-      let chosen = sliced[0].v;
-      let chosenProb = probs[0].p * invSum;
-
-      for (const item of probs) {
-        const normP = item.p * invSum;
-        r -= normP;
-        if (r <= 0) {
-          chosen = item.v;
-          chosenProb = normP;
-          break;
+      } else {
+        // 5. Top-P (Nucleus) Sampling: accumulate descending probabilities until cumulative mass >= P (default 0.90)
+        const pThreshold = Math.max(0.1, Math.min(0.99, decodingOptions.topP || 0.9));
+        const nucleus: Array<{ v: number; prob: number }> = [];
+        let cumProb = 0;
+        for (const item of dist) {
+          nucleus.push(item);
+          cumProb += item.prob;
+          if (cumProb >= pThreshold) break;
+        }
+        const nucleusMass = cumProb || 1;
+        let r = Math.random() * nucleusMass;
+        for (const item of nucleus) {
+          r -= item.prob;
+          if (r <= 0) {
+            chosen = item.v;
+            chosenProb = item.prob;
+            break;
+          }
         }
       }
 
       const word = this.tokenBaseWords[chosen] || this.vocab[chosen];
       if (!word) break;
 
-      // Stop naturally if the decoder enters a previously emitted bigram loop after a full clause
       if (
         generated.length >= minClauseLen &&
         ((prevGenId >= 0 && generatedBigrams.has(`${prevGenId}:${chosen}`)) ||
@@ -2840,7 +3852,12 @@ export class LikeMeEngine {
 
       const lastTokForEnd = seqLabels[seqLabels.length - 1];
       const hasTransition = Boolean(lastTokForEnd && this.trans[lastTokForEnd]?.[word]);
-      if (generated.length >= minClauseLen && !hasTransition && chosenProb < 0.3) {
+      if (
+        method !== 'random_sampling' &&
+        generated.length >= minClauseLen &&
+        !hasTransition &&
+        chosenProb < 0.28
+      ) {
         break;
       }
 
@@ -2861,7 +3878,11 @@ export class LikeMeEngine {
         seqLabels.shift();
       }
 
-      if (generated.length >= minClauseLen + 4 && chosenProb < 0.08) {
+      if (
+        method !== 'random_sampling' &&
+        generated.length >= minClauseLen + 4 &&
+        chosenProb < 0.08
+      ) {
         break;
       }
     }
@@ -2931,7 +3952,8 @@ export class LikeMeEngine {
   public generateReply(
     query: string,
     conversationHistory: Array<{ role: 'user' | 'ai'; text: string }> = [],
-    generationMode: GenerationMode = 'adaptive'
+    generationMode: GenerationMode = 'adaptive',
+    decodingOptions: DecodingOptions = DEFAULT_DECODING_OPTIONS
   ): GenerationResult | null {
     if (this.vocab.length === 0 && this.examples.length === 0) return null;
 
@@ -3001,13 +4023,14 @@ export class LikeMeEngine {
       );
     }
 
-    // Pure Autoregressive Neural Generation Mode scaled by capacity profile
+    // Pure Autoregressive Neural Generation Mode using any of the 6 core decoding methods
     if (generationMode === 'generative') {
       const decoded = this.decodeAutoregressive(
         contextIds,
         contextLabels,
         qIds.length > 0 ? qIds : combinedKnownIds,
-        profile.maxNewTokens
+        profile.maxNewTokens,
+        decodingOptions
       );
       if (!decoded.text) return null;
       const conf = Math.max(0.2, decoded.confidence);
@@ -3022,6 +4045,7 @@ export class LikeMeEngine {
         },
         score: 4 + conf * 6,
         mode: 'neural_generative',
+        decodingMethod: decodingOptions.method,
         confidence: conf,
         thinkingSteps: this.buildNeuralThinkingSteps(
           query,
@@ -3030,7 +4054,8 @@ export class LikeMeEngine {
           attnMatrix,
           topPreds,
           'neural_generative',
-          conf
+          conf,
+          decodingOptions
         ),
       };
     }
@@ -3167,6 +4192,38 @@ export class LikeMeEngine {
     const top = scored[0];
     if (!top) return null;
 
+    const topNeuralProb = topPreds[0]?.prob ?? 0;
+    if (
+      this.strictGroundingEnabled &&
+      generationMode !== 'weight_only' &&
+      top.score < 1.1 &&
+      topNeuralProb < 0.12
+    ) {
+      const honestText =
+        'لا تتوفر لديّ معلومات كافية وموثقة في أوزاني الحالية للإجابة بدقة على هذا السؤال؛ فضلاً زوّدني بنص تدريبي حول هذا الموضوع ولن أخمّن.';
+      return {
+        text: honestText,
+        example: top.example,
+        score: top.score,
+        mode: 'trained_match',
+        decodingMethod: decodingOptions.method,
+        confidence: 0.18,
+        thinkingSteps: [
+          ...this.buildNeuralThinkingSteps(
+            query,
+            recentTurns.length,
+            contextLabels,
+            attnMatrix,
+            topPreds,
+            'trained_match',
+            0.18,
+            decodingOptions
+          ),
+          'التحقق الصارم (Gemini 4 Hydrogen): لم تتجاوز الثقة عتبة الأمان — تم تفعيل منع الهلوسة والامتناع عن التخمين.',
+        ],
+      };
+    }
+
     // In adaptive mode, synthesize autoregressively when no trained example strongly matches
     if (
       generationMode === 'adaptive' &&
@@ -3178,7 +4235,8 @@ export class LikeMeEngine {
         contextIds,
         contextLabels,
         qIds.length > 0 ? qIds : combinedKnownIds,
-        profile.maxNewTokens
+        profile.maxNewTokens,
+        decodingOptions
       );
       if (decoded.text) {
         const conf = Math.max(0.25, decoded.confidence);
@@ -3187,6 +4245,7 @@ export class LikeMeEngine {
           example: top.example,
           score: top.score,
           mode: 'neural_generative',
+          decodingMethod: decodingOptions.method,
           confidence: conf,
           thinkingSteps: this.buildNeuralThinkingSteps(
             query,
@@ -3195,7 +4254,8 @@ export class LikeMeEngine {
             attnMatrix,
             topPreds,
             'neural_generative',
-            conf
+            conf,
+            decodingOptions
           ),
         };
       }
@@ -3328,7 +4388,8 @@ export class LikeMeEngine {
           seedIds,
           seedLabels,
           qIds.length > 0 ? qIds : combinedKnownIds,
-          Math.max(6, Math.round(6 + profile.intelligenceScale * 8))
+          Math.max(6, Math.round(6 + profile.intelligenceScale * 8)),
+          decodingOptions
         );
         if (ext.tokens.length >= 3) {
           const existingClean = new Set(filtered.map((w) => w.replace(/،$/g, '')));
@@ -3355,6 +4416,7 @@ export class LikeMeEngine {
       example: best,
       score: top.score,
       mode,
+      decodingMethod: decodingOptions.method,
       confidence,
       thinkingSteps: this.buildNeuralThinkingSteps(
         query,
@@ -3363,7 +4425,8 @@ export class LikeMeEngine {
         attnMatrix,
         topPreds,
         mode,
-        confidence
+        confidence,
+        decodingOptions
       ),
     };
   }
@@ -3382,7 +4445,10 @@ export class LikeMeEngine {
     this.lossHistory = [];
     this.totalTrain = 0;
     this.repeatedWordUpdates = 0;
-    this.evolutionCycles = 0;
+      this.evolutionCycles = 0;
+    this.rlhfFeedbackCount = 0;
+    this.dpoPairsCount = 0;
+    this.strictGroundingEnabled = false;
     this.learningGaps = [];
     this.lastSelfAction =
       'النموذج فارغ (0 وزن) — يبدأ التعرّف الذاتي والتطوير بعد أول تدريب';
@@ -3411,6 +4477,11 @@ export class LikeMeEngine {
       repeatedWordUpdates: this.repeatedWordUpdates,
       evolutionCycles: this.evolutionCycles,
       autoEvolveEnabled: this.autoEvolveEnabled,
+      trainingMethod: this.trainingMethod,
+      onlineLearningEnabled: this.onlineLearningEnabled,
+      rlhfFeedbackCount: this.rlhfFeedbackCount,
+      dpoPairsCount: this.dpoPairsCount,
+      strictGroundingEnabled: this.strictGroundingEnabled,
       learningGaps: [...this.learningGaps],
       lastSelfAction: this.lastSelfAction,
       wordHits: [...this.wordHits],
@@ -3441,6 +4512,11 @@ export class LikeMeEngine {
     this.rounds = clampRounds(state.rounds);
     this.wordRepetitionMode = state.wordRepetitionMode ?? 'unique';
     this.maxRepeatsPerWord = clampMaxRepeats(state.maxRepeatsPerWord ?? 3);
+    this.trainingMethod = state.trainingMethod ?? DEFAULT_TRAINING_METHOD;
+    this.onlineLearningEnabled = state.onlineLearningEnabled ?? true;
+    this.rlhfFeedbackCount = state.rlhfFeedbackCount ?? 0;
+    this.dpoPairsCount = state.dpoPairsCount ?? 0;
+    this.strictGroundingEnabled = state.strictGroundingEnabled ?? false;
     const normalizedArch = normalizeArchitectureConfig(
       {
         dim: state.dim,
@@ -3532,44 +4608,109 @@ export class LikeMeEngine {
     const zip = new JSZip();
     const cleanArray = (arr: Float32Array): number[] =>
       Array.from(arr, (v) => (Number.isNaN(v) ? 0 : Number(v.toFixed(5))));
+    const stats = this.getWarehouseStats();
+    const vocabCount = this.vocab.length;
 
-    const modelPayload: ExportedModelJson = {
+    // 1. config.json (Root manifest & 8-step boot metadata)
+    const configPayload = {
+      project_name: 'مشروع-50000',
       arch: 'like-me-neural-v2',
-      vocab_size: this.slots,
+      version: '2.5.0-sparse-warehouse',
+      vocab_size: vocabCount,
+      slots: this.slots,
       dim: this.dim,
       context: this.contextLength,
       layers: this.layersCount,
       num_heads: this.numHeads,
       hidden_dim: this.hiddenDim,
       subword_buckets: this.subwordBuckets,
-      vocab: this.vocab,
-      memory,
-      persona,
+      word_repetition_mode: this.wordRepetitionMode,
+      max_repeats_per_word: this.maxRepeatsPerWord,
+      training_method: this.trainingMethod,
+      online_learning_enabled: this.onlineLearningEnabled,
       total_train: this.totalTrain,
       total_weights: this.getTotalWeights(),
       repeated_word_updates: this.repeatedWordUpdates,
       evolution_cycles: this.evolutionCycles,
-      word_repetition_mode: this.wordRepetitionMode,
-      max_repeats_per_word: this.maxRepeatsPerWord,
-      token_base_words: this.tokenBaseWords,
-      examples: this.examples,
-      trans: this.trans,
-      slots: this.slots,
+      rlhf_feedback_count: this.rlhfFeedbackCount,
+      dpo_pairs_count: this.dpoPairsCount,
       rounds: this.rounds,
+      boot_sequence: [
+        '1. Unzip مشروع-50000.zip',
+        '2. Read config.json & vocab.json',
+        '3. Load weights/weights_sparse.npz & weights/transformer_core.json',
+        '4. Load vector/vectors.npy & vector/vector_index.faiss',
+        '5. Load graph/graph_nodes.csv & graph/graph_edges.csv',
+        '6. Load rag/rag_index.json & rag/docs/*',
+        '7. Open cache/kv_cache.bin & cache/memory.json',
+        '8. Ready to infer & reply',
+      ],
     };
+    zip.file('config.json', JSON.stringify(configPayload, null, 2));
 
-    const weightsPayload: ExportedWeightsJson = {
-      W_emb: cleanArray(this.W_emb),
+    // 2. vocab.json (Word <-> ID mapping)
+    const wordToId: Record<string, number> = {};
+    this.vocab.forEach((word, idx) => {
+      wordToId[word] = idx;
+    });
+    const vocabPayload = {
+      vocab_count: vocabCount,
+      word_to_id: wordToId,
+      id_to_word: this.vocab,
+      token_base_words: this.tokenBaseWords,
+      word_hits: this.wordHits,
+    };
+    zip.file('vocab.json', JSON.stringify(vocabPayload, null, 2));
+
+    // 3. /weights/ -> weights_sparse.npz + weights_meta.json + transformer_core.json
+    const sparseRows: number[] = [];
+    const sparseCols: number[] = [];
+    const sparseData: number[] = [];
+    let prunedWeak = 0;
+
+    for (let wId = 0; wId < vocabCount; wId++) {
+      const slotMap = this.wordExtraSlots[wId];
+      if (!slotMap) continue;
+      for (const [slotIdx, val] of slotMap.entries()) {
+        if (Math.abs(val) >= SPARSE_PRUNE_THRESHOLD) {
+          sparseRows.push(wId);
+          sparseCols.push(slotIdx);
+          sparseData.push(val);
+        } else {
+          prunedWeak += 1;
+        }
+      }
+    }
+
+    const npzZip = new JSZip();
+    npzZip.file('row.npy', encodeNpy(new Int32Array(sparseRows), [sparseRows.length]));
+    npzZip.file('col.npy', encodeNpy(new Int32Array(sparseCols), [sparseCols.length]));
+    npzZip.file('data.npy', encodeNpy(new Float32Array(sparseData), [sparseData.length]));
+    npzZip.file('shape.npy', encodeNpy(new Int32Array([vocabCount, this.slots]), [2]));
+    const npzBytes = await npzZip.generateAsync({ type: 'uint8array' });
+    zip.file('weights/weights_sparse.npz', npzBytes);
+
+    const weightsMeta = {
+      format: 'scipy_coo_npz',
+      prune_threshold: SPARSE_PRUNE_THRESHOLD,
+      stored_sparse_weights: sparseData.length,
+      stored_embedding_weights: vocabCount * this.dim,
+      pruned_weak_weights: prunedWeak,
+      dense_matrix_cells: stats.denseEquivalentCount,
+      estimated_sparse_bytes: stats.estimatedSparseBytes,
+      estimated_dense_bytes: stats.estimatedDenseBytes,
+      compression_ratio:
+        stats.estimatedSparseBytes > 0
+          ? Number((stats.estimatedDenseBytes / stats.estimatedSparseBytes).toFixed(2))
+          : 1,
+    };
+    zip.file('weights/weights_meta.json', JSON.stringify(weightsMeta, null, 2));
+
+    const transformerCore = {
       W_pos: cleanArray(this.W_pos),
       W_head: cleanArray(this.W_head),
       ln_final: cleanArray(this.lnFinal),
       W_subword: cleanArray(this.W_subword),
-      word_extra_slots: this.wordExtraSlots.map((slotMap) =>
-        Array.from(slotMap.entries()).map(([slotIdx, val]) => [
-          slotIdx,
-          Number(val.toFixed(5)),
-        ])
-      ),
       layers: this.layers.map((layer) => ({
         Wq: cleanArray(layer.Wq),
         Wk: cleanArray(layer.Wk),
@@ -3581,15 +4722,187 @@ export class LikeMeEngine {
         ln2: cleanArray(layer.ln2),
       })),
     };
+    zip.file('weights/transformer_core.json', JSON.stringify(transformerCore));
 
-    zip.file('model.json', JSON.stringify(modelPayload, null, 2));
-    zip.file('weights.json', JSON.stringify(weightsPayload));
+    // 4. /vector/ -> vectors.npy (vocabCount x dim) + vector_index.faiss
+    const embMatrix = new Float32Array(Math.max(0, vocabCount * this.dim));
+    const norms = new Float32Array(vocabCount);
+    for (let i = 0; i < vocabCount; i++) {
+      let sqSum = 0;
+      for (let d = 0; d < this.dim; d++) {
+        const val = safeVal(this.W_emb, i * this.dim + d);
+        embMatrix[i * this.dim + d] = val;
+        sqSum += val * val;
+      }
+      norms[i] = Math.sqrt(sqSum);
+    }
+    zip.file('vector/vectors.npy', encodeNpy(embMatrix, [vocabCount, this.dim]));
+
+    // Flat L2/Cosine FAISS-compatible binary index header + normalized vectors
+    const faissHeader = new TextEncoder().encode(
+      `FAISS_LIKE_ME_V1\nmetric=COSINE\nntotal=${vocabCount}\nd=${this.dim}\n---\n`
+    );
+    const normVectors = new Float32Array(embMatrix.length);
+    for (let i = 0; i < vocabCount; i++) {
+      const invN = norms[i] > 1e-8 ? 1 / norms[i] : 0;
+      for (let d = 0; d < this.dim; d++) {
+        normVectors[i * this.dim + d] = embMatrix[i * this.dim + d] * invN;
+      }
+    }
+    const faissBuf = new Uint8Array(faissHeader.length + normVectors.byteLength);
+    faissBuf.set(faissHeader, 0);
+    const faissView = new DataView(faissBuf.buffer);
+    for (let i = 0; i < normVectors.length; i++) {
+      faissView.setFloat32(faissHeader.length + i * 4, normVectors[i], true);
+    }
+    zip.file('vector/vector_index.faiss', faissBuf);
+
+    // 5. /graph/ -> graph_nodes.csv + graph_edges.csv
+    const nodeLines = ['id,word,type,hits,active_slots'];
+    for (let i = 0; i < vocabCount; i++) {
+      const word = this.vocab[i];
+      const base = this.tokenBaseWords[i] || word;
+      const hits = this.wordHits[i] ?? 1;
+      const activeSlots = Math.min(this.dim, this.slots) + (this.wordExtraSlots[i]?.size ?? 0);
+      const nodeType = /\d/.test(base) ? 'metric_entity' : base.length <= 2 ? 'particle' : 'concept';
+      nodeLines.push(
+        [csvCell(i), csvCell(word), csvCell(nodeType), csvCell(hits), csvCell(activeSlots)].join(',')
+      );
+    }
+    zip.file('graph/graph_nodes.csv', nodeLines.join('\n'));
+
+    let maxTransWeight = 1;
+    for (const src of Object.keys(this.trans)) {
+      const targets = this.trans[src];
+      for (const dst of Object.keys(targets)) {
+        if (targets[dst] > maxTransWeight) maxTransWeight = targets[dst];
+      }
+    }
+    const edgeLines = ['source,target,relation,weight'];
+    for (const src of Object.keys(this.trans)) {
+      const targets = this.trans[src];
+      for (const dst of Object.keys(targets)) {
+        const rawW = targets[dst];
+        const normW = Math.max(0.05, Math.min(1, rawW / maxTransWeight));
+        if (normW >= SPARSE_PRUNE_THRESHOLD) {
+          edgeLines.push(
+            [csvCell(src), csvCell(dst), csvCell('co_occurs'), csvCell(normW.toFixed(4))].join(',')
+          );
+        }
+      }
+    }
+    zip.file('graph/graph_edges.csv', edgeLines.join('\n'));
+
+    // 6. /rag/ -> docs/ + rag_index.json
+    const qaTextLines = this.examples.map((ex, idx) =>
+      `[${idx + 1}] ${ex.qText ? `Q: ${ex.qText} | ` : ''}A: ${ex.aText} (weight=${ex.weight})`
+    );
+    const corpusDocPath = 'rag/docs/knowledge-corpus.txt';
+    const examplesJsonPath = 'rag/docs/examples-store.json';
+    const selfReportPath = 'rag/docs/self-evolution-report.json';
+
+    zip.file(
+      corpusDocPath,
+      qaTextLines.length > 0 ? qaTextLines.join('\n') : 'No trained knowledge units yet.'
+    );
+    zip.file(examplesJsonPath, JSON.stringify(this.examples, null, 2));
+    zip.file(selfReportPath, JSON.stringify(this.getSelfReport(), null, 2));
+
+    const ragIndex = {
+      version: '1.0',
+      total_documents: 3,
+      total_examples: this.examples.length,
+      documents: [
+        {
+          id: 'doc-corpus',
+          path: corpusDocPath,
+          format: 'txt',
+          chunks: this.examples.length,
+        },
+        {
+          id: 'doc-examples-store',
+          path: examplesJsonPath,
+          format: 'json',
+          chunks: this.examples.length,
+        },
+        {
+          id: 'doc-self-report',
+          path: selfReportPath,
+          format: 'json',
+          chunks: 1,
+        },
+      ],
+      top_keywords: this.getSelfReport().topWords.map((w) => w.word),
+    };
+    zip.file('rag/rag_index.json', JSON.stringify(ragIndex, null, 2));
+
+    // 7. /cache/ -> kv_cache.bin + memory.json
+    const flatAttn: number[] = [...this.lastTelemetry.layerEnergies];
+    for (const row of this.lastTelemetry.attentionMatrix) {
+      for (const v of row) {
+        flatAttn.push(v);
+      }
+    }
+    const kvFloat = new Float32Array(flatAttn.length);
+    for (let i = 0; i < flatAttn.length; i++) kvFloat[i] = flatAttn[i];
+    const kvBytes = new Uint8Array(kvFloat.byteLength + 8);
+    const kvView = new DataView(kvBytes.buffer);
+    kvView.setInt32(0, this.lastTelemetry.attentionMatrix.length, true);
+    kvView.setInt32(4, this.lastTelemetry.layerEnergies.length, true);
+    for (let i = 0; i < kvFloat.length; i++) {
+      kvView.setFloat32(8 + i * 4, kvFloat[i], true);
+    }
+    zip.file('cache/kv_cache.bin', kvBytes);
+
+    const memoryPayload = {
+      persona,
+      memory,
+      learning_gaps: this.learningGaps,
+      last_self_action: this.lastSelfAction,
+      online_learning_enabled: this.onlineLearningEnabled,
+      rlhf_feedback_count: this.rlhfFeedbackCount,
+      dpo_pairs_count: this.dpoPairsCount,
+      saved_at: new Date().toISOString(),
+    };
+    zip.file('cache/memory.json', JSON.stringify(memoryPayload, null, 2));
+
+    // 8. README.md
+    const readme = `# مشروع-50000 (Sparse Neural Warehouse)
+
+## Structure
+- \`config.json\` — Project configuration, architecture (${this.layersCount}×${this.dim}), slots (${this.slots.toLocaleString('en-US')}/word)
+- \`vocab.json\` — Vocabulary IDs (${vocabCount.toLocaleString('en-US')} tokens)
+- \`weights/weights_sparse.npz\` — Sparse COO non-zero weights (pruned < ${SPARSE_PRUNE_THRESHOLD}, stored ${sparseData.length.toLocaleString('en-US')} weights)
+- \`weights/weights_meta.json\` — Compression & pruning stats (${stats.estimatedSparseBytes.toLocaleString('en-US')} B sparse vs ${stats.estimatedDenseBytes.toLocaleString('en-US')} B dense)
+- \`vector/vectors.npy\` — Embedding matrix (${vocabCount} × ${this.dim})
+- \`vector/vector_index.faiss\` — Fast L2-normalized cosine similarity index
+- \`graph/graph_nodes.csv\` & \`graph/graph_edges.csv\` — Knowledge graph (${vocabCount} nodes, ${stats.graphEdgesCount} edges)
+- \`rag/docs/\` & \`rag/rag_index.json\` — Indexed training corpus & retrieval metadata
+- \`cache/kv_cache.bin\` & \`cache/memory.json\` — Session KV attention cache & user memory
+
+## Boot Sequence (1 → 8)
+1. Unpack ZIP
+2. Read \`config.json\` & \`vocab.json\`
+3. Load \`weights/weights_sparse.npz\`
+4. Load \`vector/vectors.npy\`
+5. Load \`graph/graph_edges.csv\`
+6. Load \`rag/rag_index.json\`
+7. Open \`cache/kv_cache.bin\` & \`cache/memory.json\`
+8. Ready to reply
+`;
+    zip.file('README.md', readme);
 
     return zip.generateAsync({ type: 'blob' });
   }
 
   public applyImportedModel(
-    modelData: Partial<ExportedModelJson>,
+    modelData: Partial<ExportedModelJson> & {
+      training_method?: TrainingMethod;
+      online_learning_enabled?: boolean;
+      rlhf_feedback_count?: number;
+      dpo_pairs_count?: number;
+      learning_gaps?: string[];
+    },
     weightsData?: Partial<ExportedWeightsJson>
   ): {
     persona?: string;
@@ -3605,6 +4918,21 @@ export class LikeMeEngine {
     }
     if (typeof modelData.max_repeats_per_word === 'number') {
       this.maxRepeatsPerWord = clampMaxRepeats(modelData.max_repeats_per_word);
+    }
+    if (modelData.training_method) {
+      this.trainingMethod = modelData.training_method;
+    }
+    if (typeof modelData.online_learning_enabled === 'boolean') {
+      this.onlineLearningEnabled = modelData.online_learning_enabled;
+    }
+    if (typeof modelData.rlhf_feedback_count === 'number') {
+      this.rlhfFeedbackCount = modelData.rlhf_feedback_count;
+    }
+    if (typeof modelData.dpo_pairs_count === 'number') {
+      this.dpoPairsCount = modelData.dpo_pairs_count;
+    }
+    if (Array.isArray(modelData.learning_gaps)) {
+      this.learningGaps = [...modelData.learning_gaps];
     }
 
     const inferredDim =
@@ -3795,14 +5123,146 @@ export class LikeMeEngine {
 }
 
 export async function parseImportedModelFile(file: File): Promise<{
-  modelData: Partial<ExportedModelJson>;
+  modelData: Partial<ExportedModelJson> & {
+    training_method?: TrainingMethod;
+    online_learning_enabled?: boolean;
+    rlhf_feedback_count?: number;
+    dpo_pairs_count?: number;
+    learning_gaps?: string[];
+  };
   weightsData?: Partial<ExportedWeightsJson>;
 }> {
   if (file.name.toLowerCase().endsWith('.zip')) {
     const zip = await JSZip.loadAsync(file);
+
+    // 1. Check new Sparse Warehouse format (config.json + vocab.json + weights/weights_sparse.npz ...)
+    const configFile = zip.file('config.json');
+    const vocabFile = zip.file('vocab.json');
+    if (configFile && vocabFile) {
+      const cfg = JSON.parse(await configFile.async('string'));
+      const voc = JSON.parse(await vocabFile.async('string'));
+      const vocabList: string[] = Array.isArray(voc.id_to_word)
+        ? voc.id_to_word
+        : Object.keys(voc.word_to_id || {});
+
+      // Step 3: Load weights/weights_sparse.npz + transformer_core.json
+      const weightsData: Partial<ExportedWeightsJson> = {};
+      const sparseFile = zip.file('weights/weights_sparse.npz');
+      if (sparseFile) {
+        const npzBytes = await sparseFile.async('uint8array');
+        const npz = await JSZip.loadAsync(npzBytes);
+        const rowNpy = npz.file('row.npy');
+        const colNpy = npz.file('col.npy');
+        const dataNpy = npz.file('data.npy');
+        if (rowNpy && colNpy && dataNpy) {
+          const rows = decodeNpy(await rowNpy.async('uint8array')).i32 ?? new Int32Array(0);
+          const cols = decodeNpy(await colNpy.async('uint8array')).i32 ?? new Int32Array(0);
+          const vals = decodeNpy(await dataNpy.async('uint8array')).f32 ?? new Float32Array(0);
+          const extraSlots: Array<Array<[number, number]>> = Array.from(
+            { length: vocabList.length },
+            () => []
+          );
+          const count = Math.min(rows.length, cols.length, vals.length);
+          for (let i = 0; i < count; i++) {
+            const r = rows[i];
+            if (r >= 0 && r < extraSlots.length) {
+              extraSlots[r].push([cols[i], vals[i]]);
+            }
+          }
+          weightsData.word_extra_slots = extraSlots;
+        }
+      }
+
+      const coreFile = zip.file('weights/transformer_core.json');
+      if (coreFile) {
+        const core = JSON.parse(await coreFile.async('string'));
+        weightsData.W_pos = core.W_pos;
+        weightsData.W_head = core.W_head;
+        weightsData.ln_final = core.ln_final;
+        weightsData.W_subword = core.W_subword;
+        weightsData.layers = core.layers;
+      }
+
+      // Step 4: Load vector/vectors.npy
+      const vectorsFile = zip.file('vector/vectors.npy');
+      if (vectorsFile) {
+        const vecDecoded = decodeNpy(await vectorsFile.async('uint8array'));
+        if (vecDecoded.f32) {
+          weightsData.W_emb = Array.from(vecDecoded.f32);
+        }
+      }
+
+      // Step 5: Load graph/graph_edges.csv
+      const trans: TransitionMap = {};
+      const edgesFile = zip.file('graph/graph_edges.csv');
+      if (edgesFile) {
+        const edgeCsv = await edgesFile.async('string');
+        const lines = edgeCsv.split(/\r?\n/).slice(1);
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const [src, dst, , wStr] = parseCsvLine(line);
+          if (!src || !dst) continue;
+          if (!trans[src]) trans[src] = {};
+          const parsedW = Number(wStr);
+          trans[src][dst] = Number.isFinite(parsedW) && parsedW > 0 ? Math.max(1, Math.round(parsedW * 10)) : 1;
+        }
+      }
+
+      // Step 6: Load rag/docs/examples-store.json
+      let examples: LearnedExample[] = [];
+      const exFile = zip.file('rag/docs/examples-store.json');
+      if (exFile) {
+        examples = JSON.parse(await exFile.async('string')) as LearnedExample[];
+      }
+
+      // Step 7: Load cache/memory.json
+      let persona: string | undefined;
+      let memory: Array<{ role: 'user' | 'ai'; text: string }> | undefined;
+      let learningGaps: string[] | undefined;
+      const memFile = zip.file('cache/memory.json');
+      if (memFile) {
+        const memJson = JSON.parse(await memFile.async('string'));
+        persona = memJson.persona;
+        memory = memJson.memory;
+        learningGaps = memJson.learning_gaps;
+      }
+
+      const modelData = {
+        arch: cfg.arch,
+        vocab_size: cfg.slots,
+        slots: cfg.slots,
+        dim: cfg.dim,
+        context: cfg.context,
+        layers: cfg.layers,
+        num_heads: cfg.num_heads,
+        hidden_dim: cfg.hidden_dim,
+        subword_buckets: cfg.subword_buckets,
+        vocab: vocabList,
+        token_base_words: voc.token_base_words,
+        word_repetition_mode: cfg.word_repetition_mode,
+        max_repeats_per_word: cfg.max_repeats_per_word,
+        training_method: cfg.training_method,
+        online_learning_enabled: cfg.online_learning_enabled,
+        rlhf_feedback_count: cfg.rlhf_feedback_count,
+        dpo_pairs_count: cfg.dpo_pairs_count,
+        total_train: cfg.total_train,
+        total_weights: cfg.total_weights,
+        repeated_word_updates: cfg.repeated_word_updates,
+        evolution_cycles: cfg.evolution_cycles,
+        rounds: cfg.rounds,
+        examples,
+        trans,
+        persona,
+        memory,
+        learning_gaps: learningGaps,
+      };
+      return { modelData, weightsData };
+    }
+
+    // 2. Fallback: Legacy model.json + weights.json ZIP
     const modelFile = zip.file('model.json');
     if (!modelFile) {
-      throw new Error('ملف ZIP لا يحتوي على model.json');
+      throw new Error('ملف ZIP لا يحتوي على config.json أو model.json');
     }
     const modelText = await modelFile.async('string');
     const modelData = JSON.parse(modelText) as Partial<ExportedModelJson>;

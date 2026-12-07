@@ -1,12 +1,25 @@
 import { DICTIONARIES, type AppLanguage } from '../types/i18n';
-import type { ModelSnapshot } from '../types/model';
+import type { ModelSnapshot, TrainingMethod } from '../types/model';
+
+const ORDERED_TRAINING_METHODS: TrainingMethod[] = [
+  'self_supervised',
+  'supervised',
+  'rlhf',
+  'dpo',
+  'online',
+];
 
 interface TrainingGuidePanelProps {
   snapshot: ModelSnapshot;
   lang: AppLanguage;
+  activeTrainingMethod?: TrainingMethod;
 }
 
-export function TrainingGuidePanel({ snapshot, lang }: TrainingGuidePanelProps) {
+export function TrainingGuidePanel({
+  snapshot,
+  lang,
+  activeTrainingMethod = 'self_supervised',
+}: TrainingGuidePanelProps) {
   const t = DICTIONARIES[lang] || DICTIONARIES.ar;
   const isRtl = lang === 'ar';
 
@@ -66,7 +79,7 @@ export function TrainingGuidePanel({ snapshot, lang }: TrainingGuidePanelProps) 
         </p>
       </div>
 
-      <ol className="flex-1 divide-y divide-slate-800/70 px-5 py-2">
+      <ol className="divide-y divide-slate-800/70 px-5 py-2">
         {steps.map((step) => (
           <li key={step.num} className="py-3 first:pt-2 last:pb-2">
             <div className="flex items-baseline gap-2.5">
@@ -83,6 +96,55 @@ export function TrainingGuidePanel({ snapshot, lang }: TrainingGuidePanelProps) 
           </li>
         ))}
       </ol>
+
+      {/* 5 Core Training Methods Summary Matrix */}
+      <div className="border-t border-slate-800 px-5 py-3.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold text-slate-200">
+            {t.trainingMethodSummaryTitle}
+          </h3>
+          <span className="text-[10px] font-medium text-emerald-300">
+            {t.trainingActiveComboBadge}
+          </span>
+        </div>
+        <div className="overflow-x-auto rounded-lg border border-slate-800 bg-[#070B14]">
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="border-b border-slate-800 text-slate-400">
+                <th className="px-2.5 py-1.5 text-start font-medium">{t.trainingSummaryOrderLabel}</th>
+                <th className="px-2.5 py-1.5 text-start font-medium">{t.trainingSummaryMethodLabel}</th>
+                <th className="px-2.5 py-1.5 text-start font-medium">{t.trainingSummaryEffectLabel}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {ORDERED_TRAINING_METHODS.map((mKey, idx) => {
+                const isActive = activeTrainingMethod === mKey;
+                const isDefaultCombo =
+                  mKey === 'self_supervised' || (mKey === 'online' && snapshot.onlineLearningEnabled);
+                return (
+                  <tr
+                    key={mKey}
+                    className={
+                      isActive
+                        ? 'bg-emerald-500/10 text-emerald-200'
+                        : isDefaultCombo
+                          ? 'bg-sky-500/5 text-slate-200'
+                          : 'text-slate-300'
+                    }
+                  >
+                    <td className="px-2.5 py-1.5 font-mono text-emerald-400">#{idx + 1}</td>
+                    <td className="px-2.5 py-1.5 font-medium">{t.trainingMethodNames[mKey]}</td>
+                    <td className="px-2.5 py-1.5 text-slate-400">{t.trainingMethodWeightEffects[mKey]}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-[11px] text-sky-300/90 leading-relaxed">
+          {t.trainingSummaryFooterNote}
+        </p>
+      </div>
 
       <div className="mt-auto border-t border-slate-800 bg-[#0E1626] px-5 py-3.5 rounded-b-xl space-y-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-300 tabular-nums">

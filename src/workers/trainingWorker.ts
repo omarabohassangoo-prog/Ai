@@ -4,6 +4,7 @@ import type {
   ModelSnapshot,
   NetworkTelemetry,
   SerializedEngineState,
+  TrainingMethod,
 } from '../types/model';
 
 export interface WorkerStartMessage {
@@ -13,6 +14,7 @@ export interface WorkerStartMessage {
   slots: number;
   rounds: number;
   memoryCount: number;
+  trainingMethod?: TrainingMethod;
 }
 
 export interface WorkerStopMessage {
@@ -61,6 +63,8 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
     engine.hydrateState(msg.state);
     engine.setSlotsPerWord(msg.slots);
     engine.rounds = msg.rounds;
+    const activeMethod = msg.trainingMethod ?? engine.trainingMethod;
+    engine.trainingMethod = activeMethod;
 
     const total = msg.lines.length * msg.rounds;
     let done = 0;
@@ -87,7 +91,7 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
         while (done < total && !stopped) {
           const roundIdx = Math.floor(done / msg.lines.length);
           const lineIdx = done % msg.lines.length;
-          latestLoss = engine.trainLine(msg.lines[lineIdx]);
+          latestLoss = engine.trainLineWithMethod(msg.lines[lineIdx], activeMethod);
           done += 1;
 
           const now = performance.now();

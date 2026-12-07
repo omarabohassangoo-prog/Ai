@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { Download, Upload, RotateCcw } from 'lucide-react';
+import { Download, Upload, RotateCcw, HardDrive } from 'lucide-react';
 import { DICTIONARIES, type AppLanguage } from '../types/i18n';
+import { formatBytesCompact } from '../engine/likeMeEngine';
 import type { LearnedExample, LogEntry, ModelSnapshot } from '../types/model';
 
 interface ArchitectureInspectorProps {
@@ -25,7 +26,7 @@ export function ArchitectureInspector({
   onClearLogs,
 }: ArchitectureInspectorProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [activeTab, setActiveTab] = useState<'arch' | 'examples'>('arch');
+  const [activeTab, setActiveTab] = useState<'arch' | 'examples' | 'warehouse'>('arch');
   const [confirmReset, setConfirmReset] = useState(false);
 
   const t = DICTIONARIES[lang] || DICTIONARIES.ar;
@@ -137,6 +138,20 @@ export function ArchitectureInspector({
             >
               {t.inspectorTabExamples(examples.length)}
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'warehouse'}
+              onClick={() => setActiveTab('warehouse')}
+              className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'warehouse'
+                  ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <HardDrive className="h-3 w-3" aria-hidden="true" />
+              <span>{t.inspectorTabWarehouse}</span>
+            </button>
           </div>
         </div>
 
@@ -162,7 +177,7 @@ export function ArchitectureInspector({
                   : t.inspectorLawRepeat(snapshot.maxRepeatsPerWord)}
               </p>
             </>
-          ) : (
+          ) : activeTab === 'examples' ? (
             <div className="max-h-56 overflow-y-auto">
               {examples.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-500">
@@ -194,6 +209,83 @@ export function ArchitectureInspector({
                   </tbody>
                 </table>
               )}
+            </div>
+          ) : (
+            <div className="space-y-3 text-xs">
+              <div>
+                <div className="font-semibold text-emerald-300">
+                  {t.warehouseTitle}
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {t.warehouseSubtitle}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                  <div className="text-[10px] text-slate-400">{t.warehouseStoredWeights}</div>
+                  <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-400 tabular-nums">
+                    {snapshot.warehouseStats.storedSparseWeights.toLocaleString('en-US')}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                  <div className="text-[10px] text-slate-400">{t.warehousePrunedWeak}</div>
+                  <div className="mt-0.5 font-mono text-sm font-semibold text-amber-300 tabular-nums">
+                    {snapshot.warehouseStats.prunedWeakWeights.toLocaleString('en-US')}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                  <div className="text-[10px] text-slate-400">
+                    {t.warehouseSparseSize} / {t.warehouseDenseSize}
+                  </div>
+                  <div className="mt-0.5 font-mono text-xs font-semibold text-sky-300 tabular-nums">
+                    {formatBytesCompact(snapshot.warehouseStats.estimatedSparseBytes)} /{' '}
+                    {formatBytesCompact(snapshot.warehouseStats.estimatedDenseBytes)}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                  <div className="text-[10px] text-slate-400">{t.warehouseGraphEdges}</div>
+                  <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 tabular-nums">
+                    {snapshot.warehouseStats.graphNodesCount.toLocaleString('en-US')} /{' '}
+                    {snapshot.warehouseStats.graphEdgesCount.toLocaleString('en-US')}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                  <div className="text-[10px] text-slate-400">{t.warehouseRagDocs}</div>
+                  <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 tabular-nums">
+                    {snapshot.warehouseStats.ragDocsCount} docs · {snapshot.examplesCount} units
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <pre
+                  dir="ltr"
+                  className="overflow-x-auto rounded-lg border border-slate-800 bg-[#070B14] p-2.5 font-mono text-[10px] leading-relaxed text-slate-300"
+                >{`مشروع-50000.zip
+├── config.json · vocab.json (${snapshot.vocabCount})
+├── /weights/weights_sparse.npz + weights_meta.json
+├── /vector/vectors.npy (${snapshot.vocabCount}×${snapshot.dim}) + vector_index.faiss
+├── /graph/graph_nodes.csv + graph_edges.csv
+├── /rag/docs/* + rag_index.json
+├── /cache/kv_cache.bin + memory.json
+└── README.md`}</pre>
+                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5 space-y-1">
+                  <div className="text-[11px] font-semibold text-sky-300">
+                    {t.warehouseBootTitle}
+                  </div>
+                  <ul className="space-y-0.5 text-[10px] text-slate-400">
+                    {t.warehouseBootSteps.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-slate-300">
+                <strong className="text-emerald-300">{t.warehouseWhySparseTitle}: </strong>
+                {t.warehouseWhySparseDesc}
+              </div>
             </div>
           )}
         </div>

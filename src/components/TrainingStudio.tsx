@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, Flame, Layers, Plus, Replace, Search, Sparkles, Square, X } from 'lucide-react';
+import { BookOpen, Flame, GraduationCap, Layers, Plus, Replace, Search, Sparkles, Square, X } from 'lucide-react';
 import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import {
   ALL_TRAINING_SAMPLES,
@@ -7,7 +7,15 @@ import {
   SOFTWARE_PROJECT_PACK_SAMPLES,
   type SampleCategoryId,
 } from '../data/trainingSamples';
-import type { TrainingProgress, WordRepetitionMode } from '../types/model';
+import type { TrainingMethod, TrainingProgress, WordRepetitionMode } from '../types/model';
+
+const ALL_TRAINING_METHODS: TrainingMethod[] = [
+  'self_supervised',
+  'supervised',
+  'rlhf',
+  'dpo',
+  'online',
+];
 
 interface TrainingStudioProps {
   trainText: string;
@@ -20,6 +28,10 @@ interface TrainingStudioProps {
   onWordRepetitionModeChange: (mode: WordRepetitionMode) => void;
   maxRepeatsPerWord: number;
   onMaxRepeatsPerWordChange: (value: number) => void;
+  trainingMethod: TrainingMethod;
+  onTrainingMethodChange: (method: TrainingMethod) => void;
+  onlineLearningEnabled: boolean;
+  onToggleOnlineLearning: () => void;
   progress: TrainingProgress;
   onStartTraining: (customRounds?: number) => void;
   onStopTraining: () => void;
@@ -42,6 +54,10 @@ export function TrainingStudio({
   onWordRepetitionModeChange,
   maxRepeatsPerWord,
   onMaxRepeatsPerWordChange,
+  trainingMethod,
+  onTrainingMethodChange,
+  onlineLearningEnabled,
+  onToggleOnlineLearning,
   progress,
   onStartTraining,
   onStopTraining,
@@ -56,6 +72,7 @@ export function TrainingStudio({
   const [startIndex, setStartIndex] = useState<number>(1);
   const [batchSize, setBatchSize] = useState<number>(50);
   const [sampleSearchQuery, setSampleSearchQuery] = useState<string>('');
+  const [showAllTrainingMethods, setShowAllTrainingMethods] = useState<boolean>(false);
 
   const activeCategory =
     SAMPLE_CATEGORIES.find((c) => c.id === selectedCategory) ??
@@ -548,6 +565,109 @@ export function TrainingStudio({
           )}
         </div>
 
+        {/* 5 Core Training Methods Selector */}
+        <div className="rounded-lg border border-slate-800 bg-[#0E1626] p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+              <GraduationCap className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              <span>{t.trainingMethodsTitle}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                {t.trainingActiveComboBadge}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAllTrainingMethods((p) => !p)}
+                className="text-[11px] font-medium text-sky-400 hover:text-sky-300 underline-offset-4 hover:underline cursor-pointer"
+              >
+                {t.trainingGuideBtn}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-5">
+            {ALL_TRAINING_METHODS.map((mKey) => {
+              const isSelected = trainingMethod === mKey;
+              const isDefaultDual =
+                mKey === 'self_supervised' || (mKey === 'online' && onlineLearningEnabled);
+              return (
+                <button
+                  key={mKey}
+                  type="button"
+                  disabled={progress.active}
+                  onClick={() => onTrainingMethodChange(mKey)}
+                  className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-start transition-colors cursor-pointer disabled:opacity-40 ${
+                    isSelected
+                      ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+                      : isDefaultDual
+                        ? 'border-sky-500/30 bg-[#070B14] text-slate-200 hover:border-sky-400/50'
+                        : 'border-slate-800 bg-[#070B14] text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  <span className="text-[11px] font-semibold leading-tight">
+                    {t.trainingMethodNames[mKey]}
+                  </span>
+                  <span className="mt-1 text-[10px] text-slate-400 leading-tight">
+                    {t.trainingMethodWeightEffects[mKey]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="rounded-md border border-slate-800/80 bg-[#070B14] px-3 py-2.5 text-[11px] space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-emerald-300">
+                {t.trainingMethodNames[trainingMethod]} · {t.trainingMethodStages[trainingMethod]}
+              </span>
+              <button
+                type="button"
+                disabled={progress.active}
+                onClick={onToggleOnlineLearning}
+                className={`rounded border px-2 py-0.5 text-[10px] font-medium transition-colors cursor-pointer disabled:opacity-40 ${
+                  onlineLearningEnabled
+                    ? 'border-sky-500/45 bg-sky-500/15 text-sky-300'
+                    : 'border-slate-700 bg-slate-900 text-slate-400'
+                }`}
+              >
+                {t.onlineLearningToggleLabel}: {onlineLearningEnabled ? 'ON' : 'OFF'}
+              </button>
+            </div>
+            <p className="text-slate-300 leading-relaxed">
+              {t.trainingMethodDescs[trainingMethod].rule}
+            </p>
+            <p className="text-sky-300/90 font-mono text-[10px]">
+              {t.trainingMethodDescs[trainingMethod].example}
+            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[10px] pt-0.5">
+              <span className="text-emerald-400">+ {t.trainingMethodDescs[trainingMethod].pros}</span>
+              <span className="text-amber-300/90">− {t.trainingMethodDescs[trainingMethod].cons}</span>
+            </div>
+          </div>
+
+          {showAllTrainingMethods && (
+            <div className="rounded-md border border-slate-800 bg-[#070B14] p-2.5 space-y-1.5 text-[11px]">
+              {ALL_TRAINING_METHODS.map((mKey) => (
+                <div
+                  key={mKey}
+                  className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800/70 pb-1 last:border-b-0 last:pb-0"
+                >
+                  <span className="font-semibold text-slate-200">
+                    {t.trainingMethodNames[mKey]}
+                  </span>
+                  <span className="text-emerald-400 text-[10px]">
+                    {t.trainingMethodWeightEffects[mKey]}
+                  </span>
+                </div>
+              ))}
+              <p className="text-[10px] text-sky-300 pt-1">
+                {t.trainingSummaryFooterNote}
+              </p>
+            </div>
+          )}
+        </div>
+
         <div className="space-y-2.5 pt-1">
           <button
             type="button"
@@ -559,7 +679,7 @@ export function TrainingStudio({
             <span>
               {progress.active
                 ? t.trainTrainingActiveBtn
-                : t.trainStartBtn}
+                : `${t.trainStartBtn} (${t.trainingMethodNames[trainingMethod]})`}
             </span>
           </button>
 
@@ -580,9 +700,10 @@ export function TrainingStudio({
 
         {progress.active && (
           <div className="rounded-lg border border-emerald-500/30 bg-[#070B14] p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-medium text-emerald-400">
                 {t.trainRoundOf(progress.currentRound, progress.totalRounds, progress.slots)}
+                {progress.trainingMethod ? ` · ${t.trainingMethodNames[progress.trainingMethod]}` : ''}
               </span>
               <span className="font-mono text-slate-200 tabular-nums">
                 {progress.percent}%

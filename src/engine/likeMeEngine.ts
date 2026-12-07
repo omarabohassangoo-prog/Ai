@@ -26,6 +26,7 @@ import type {
   TrainingMethod,
   TransformerLayer,
   TransitionMap,
+  WarehouseFormatId,
   WordRepetitionMode,
 } from '../types/model';
 
@@ -49,7 +50,7 @@ export const GEMINI4_STRICT_PERSONA =
 export const DEFAULT_GEMINI4_TEMPLATE_OPTIONS: Gemini4HydrogenTemplateOptions = {
   reasoningTier: 'deep_step_by_step',
   decodingProfile: 'conversational_top_p',
-  trainingPipeline: 'dual_self_online',
+  trainingPipeline: 'gemini4_curriculum',
   strictGrounding: true,
 };
 
@@ -462,6 +463,10 @@ export function buildGemini4HydrogenProfile(
     Gemini4HydrogenTemplateOptions['trainingPipeline'],
     { trainingMethod: TrainingMethod; onlineLearningEnabled: boolean }
   > = {
+    gemini4_curriculum: {
+      trainingMethod: 'gemini4_hydrogen',
+      onlineLearningEnabled: true,
+    },
     dual_self_online: {
       trainingMethod: 'self_supervised',
       onlineLearningEnabled: true,
@@ -490,7 +495,7 @@ export function buildGemini4HydrogenProfile(
     rounds: tier.rounds,
     wordRepetitionMode: 'allow_repeat',
     maxRepeatsPerWord: tier.maxRepeatsPerWord,
-    generationMode: 'adaptive',
+    generationMode: 'gemini4_hydrogen',
     autoEvolveEnabled: true,
     decodingOptions: decodingMap[opts.decodingProfile],
     trainingMethod: pipeline.trainingMethod,
@@ -1662,6 +1667,18 @@ export class LikeMeEngine {
         ? Math.min(8, Math.max(1, Math.ceil(this.examples.length / 25))) + 1
         : 0;
 
+    let weakReplayCount = 0;
+    for (const ex of this.examples) {
+      let transSum = 0;
+      const edges = Math.max(1, ex.aWords.length - 1);
+      for (let i = 0; i < ex.aWords.length - 1; i++) {
+        transSum += this.trans[ex.aWords[i]]?.[ex.aWords[i + 1]] ?? 0;
+      }
+      if (ex.weight <= 1 || transSum / edges <= 1) {
+        weakReplayCount += 1;
+      }
+    }
+
     return {
       storedSparseWeights,
       prunedWeakWeights,
@@ -1672,7 +1689,35 @@ export class LikeMeEngine {
       graphNodesCount: this.vocab.length,
       graphEdgesCount: this.getTransitionsCount(),
       ragDocsCount,
+      curriculumShardsCount: this.examples.length,
+      replayBufferCount: weakReplayCount + this.learningGaps.length,
+      alignmentPairsCount: this.rlhfFeedbackCount + this.dpoPairsCount,
     };
+  }
+
+  public getGemini4ReplaySamples(maxItems = 25): string[] {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const addLine = (line: string) => {
+      const clean = line.trim();
+      if (clean.length > 2 && !seen.has(clean)) {
+        seen.add(clean);
+        out.push(clean);
+      }
+    };
+
+    for (const gap of this.learningGaps) {
+      addLine(`${gap}؟ ${gap} هي نقطة مهمة تتطلب شرحاً منظماً خطوة بخطوة`);
+      if (out.length >= maxItems) return out;
+    }
+
+    const sortedWeakFirst = [...this.examples].sort((a, b) => a.weight - b.weight);
+    for (const ex of sortedWeakFirst) {
+      const line = ex.qText ? `${ex.qText} ${ex.aText}` : ex.aText;
+      addLine(line);
+      if (out.length >= maxItems) break;
+    }
+    return out;
   }
 
   public getSnapshot(memoryCount: number): ModelSnapshot {
@@ -2835,6 +2880,58 @@ export class LikeMeEngine {
     this.ensureWeightsInitialized();
     this.trainingMethod = method;
 
+    if (method === 'gemini4_hydrogen') {
+      const splitPref = line.split(/\s*(?:>|أحسن من|\|)\s*/);
+      const chosenLine = splitPref[0].trim();
+      const rejectedLine = splitPref[1]?.trim() || '';
+      const { qText, aText } = this.parseLineQA(chosenLine);
+      const qW = tokenize(qText);
+      const aW = tokenize(aText);
+      const lineTokens = tokenize(chosenLine).slice(0, this.contextLength);
+      const ids = this.registerLineTokensAndTransitions(
+        lineTokens,
+        qW,
+        aW,
+        qText,
+        aText,
+        2
+      );
+
+      // Phase 1: Self-Supervised Foundation with replay protection
+      const baseLoss = this.trainStep(ids, lineTokens, {
+        gradientScale: 1.0,
+        preserveStrength: 2.8,
+      });
+
+      // Phase 2: Structured Reasoning SFT alignment on answer segment
+      let alignedLoss = baseLoss;
+      if (qW.length > 0 && aW.length > 0 && ids.length >= 3) {
+        const answerStartIdx = Math.min(qW.length, ids.length - 1);
+        alignedLoss = this.trainStep(ids, lineTokens, {
+          answerStartIdx,
+          gradientScale: 1.15,
+          preserveStrength: 2.8,
+        });
+      }
+
+      // Phase 3: Contrastive preference margin if negative trace exists
+      if (rejectedLine) {
+        const rejTokens = tokenize(rejectedLine).slice(0, this.contextLength);
+        const rejIds = this.resolveTokensWithSubwords(rejTokens).knownIds;
+        if (rejIds.length >= 2) {
+          this.trainStep(rejIds, rejTokens, {
+            gradientScale: -0.45,
+            preserveStrength: 2.5,
+          });
+          this.dpoPairsCount += 1;
+        }
+      }
+
+      const avgLoss = (baseLoss + alignedLoss) * 0.5;
+      this.lastSelfAction = `تدريب Gemini 4 Hydrogen المنهجي (تأسيس + محاذاة SFT + حماية التذكر): ${lineTokens.length} كلمة · Loss: ${avgLoss.toFixed(3)}`;
+      return avgLoss;
+    }
+
     if (method === 'supervised') {
       const { qText, aText } = this.parseLineQA(line);
       const qW = tokenize(qText);
@@ -3438,11 +3535,13 @@ export class LikeMeEngine {
     const modeLabel =
       strategy === 'self_awareness'
         ? 'تعرّف ذاتي حي'
-        : strategy === 'neural_generative'
-          ? `توليد عصبي (${this.formatDecodingLabel(decodingOptions)})`
-          : strategy === 'neural_evolved'
-            ? 'استدلال هجين + توسيع عصبي'
-            : 'تطابق موثق بالأوزان';
+        : strategy === 'gemini4_reasoning'
+          ? `أسلوب Gemini 4 Hydrogen المنظم (${this.formatDecodingLabel(decodingOptions)})`
+          : strategy === 'neural_generative'
+            ? `توليد عصبي (${this.formatDecodingLabel(decodingOptions)})`
+            : strategy === 'neural_evolved'
+              ? 'استدلال هجين + توسيع عصبي'
+              : 'تطابق موثق بالأوزان';
 
     steps.push(
       `قرار التوليد: ${modeLabel} · مستوى الثقة ${Math.round(confidence * 100)}%`
@@ -4224,6 +4323,147 @@ export class LikeMeEngine {
       };
     }
 
+    // Gemini 4 Hydrogen Structured Multi-Evidence & Anti-Hallucination Reply Mode
+    if (generationMode === 'gemini4_hydrogen') {
+      const topNeuralProb = topPreds[0]?.prob ?? 0;
+      if (
+        (top.score < 1.15 && topNeuralProb < 0.14) ||
+        (qIds.length === 0 && top.score < 1.35)
+      ) {
+        const honestText =
+          'لا تتوفر لديّ معلومات كافية وموثقة في أوزاني الحالية للإجابة بدقة على هذا السؤال؛ فضلاً زوّدني بنص تدريبي حول هذا الموضوع ولن أخمّن.';
+        return {
+          text: honestText,
+          example: top.example,
+          score: top.score,
+          mode: 'gemini4_reasoning',
+          decodingMethod: decodingOptions.method,
+          confidence: 0.18,
+          thinkingSteps: [
+            `1) تحليل الاستعلام والسياق: فحص ${qW.length} كلمات ضمن نافذة ${contextLabels.length}/${this.contextLength} كلمة`,
+            `2) تمرير الانتباه العصبي (${this.layersCount}×${this.dim} · ${this.numHeads} رؤوس): لا توجد إشارة مرجعية كافية`,
+            `3) التحقق الصارم ومنع الهلوسة (Gemini 4 Hydrogen): الدرجة (${top.score.toFixed(2)}) أقل من عتبة الموثوقية — تم الامتناع عن التخمين.`,
+          ],
+        };
+      }
+
+      const bestMatch = top.example;
+      const coreWords: string[] = [];
+      for (let i = 0; i < bestMatch.aWords.length; i++) {
+        if (i === 0) {
+          coreWords.push(bestMatch.aWords[i]);
+          continue;
+        }
+        const prev = bestMatch.aWords[i - 1];
+        const cur = bestMatch.aWords[i];
+        if (this.trans[prev]?.[cur]) {
+          coreWords.push(cur);
+        } else {
+          break;
+        }
+      }
+      const primaryWords =
+        coreWords.length >= 3 || bestMatch.aWords.length <= 3
+          ? coreWords
+          : bestMatch.aWords;
+      const primaryText = primaryWords.join(' ');
+      const primarySet = new Set(primaryWords.map(normalizeArabicToken));
+
+      // Gather up to 2 complementary distinct evidence points
+      const secondaryNotes: string[] = [];
+      for (let i = 1; i < Math.min(scored.length, 6) && secondaryNotes.length < 2; i++) {
+        const cand = scored[i];
+        if (cand.score < Math.max(1.85, top.score * 0.62)) break;
+        if (cand.example.aText === bestMatch.aText || cand.example.aWords.length < 3) {
+          continue;
+        }
+        const candStems = cand.example.aWords.map(normalizeArabicToken);
+        const novel = candStems.filter((s) => s.length > 1 && !primarySet.has(s));
+        if (novel.length >= Math.max(2, Math.floor(candStems.length * 0.4))) {
+          const snippet = cand.example.aWords.slice(0, profile.maxChainLength).join(' ');
+          secondaryNotes.push(snippet);
+          for (const s of candStems) primarySet.add(s);
+        }
+      }
+
+      // Neural continuation if concise and no secondary notes were needed
+      let neuralContinuation = '';
+      if (
+        secondaryNotes.length === 0 &&
+        primaryWords.length < 10 &&
+        this.totalTrain >= 5 &&
+        this.layers.length > 0
+      ) {
+        const filteredIds = this.resolveTokensWithSubwords(primaryWords).knownIds;
+        const seedIds = [...contextIds, ...filteredIds].slice(-this.contextLength);
+        const seedLabels = [...contextLabels, ...primaryWords].slice(-this.contextLength);
+        const ext = this.decodeAutoregressive(
+          seedIds,
+          seedLabels,
+          qIds.length > 0 ? qIds : combinedKnownIds,
+          Math.max(6, Math.round(6 + profile.intelligenceScale * 8)),
+          decodingOptions
+        );
+        if (ext.tokens.length >= 3) {
+          const novelTokens = ext.tokens.filter(
+            (tok) => !primarySet.has(normalizeArabicToken(tok))
+          );
+          const lastWord = primaryWords[primaryWords.length - 1];
+          if (
+            novelTokens.length >= Math.ceil(ext.tokens.length * 0.5) &&
+            ext.tokens[0] !== lastWord
+          ) {
+            neuralContinuation = ext.tokens.join(' ');
+          }
+        }
+      }
+
+      let formattedText = primaryText;
+      if (secondaryNotes.length > 0) {
+        formattedText = `${primaryText}\n• تفاصيل مساندة: ${secondaryNotes.join(' — ')}`;
+      } else if (neuralContinuation) {
+        formattedText = `${primaryText}، ${neuralContinuation}`;
+      }
+
+      const g4Confidence = Math.min(
+        0.99,
+        Math.max(0.32, (top.score + secondaryNotes.length * 1.1) / 14)
+      );
+
+      let attnFocusText = 'توزيع متوازن';
+      if (attnMatrix && contextLabels.length >= 2) {
+        const n = contextLabels.length;
+        const lastRow = n - 1;
+        const pairs: Array<{ tok: string; w: number }> = [];
+        for (let s = 0; s < n; s++) {
+          pairs.push({ tok: contextLabels[s], w: attnMatrix[lastRow * n + s] });
+        }
+        pairs.sort((a, b) => b.w - a.w);
+        attnFocusText = pairs
+          .slice(0, 3)
+          .map((x) => `${x.tok} (${Math.round(x.w * 100)}%)`)
+          .join(' · ');
+      }
+
+      const g4Steps = [
+        `1) تفكيك السؤال والسياق: ${qW.length} كلمات مفتاحية ضمن نافذة ${contextLabels.length}/${this.contextLength} (${recentTurns.length} رسائل ذاكرة)`,
+        `2) تمرير الانتباه العصبي (${this.layersCount}×${this.dim} · ${this.numHeads} رؤوس): تركيز على [${attnFocusText}]`,
+        `3) تجميع الأدلة الموزونة: ${1 + secondaryNotes.length} مسار/مسارات متوافقة (أعلى تطابق ${top.score.toFixed(1)})`,
+        `4) تدقيق الموثوقية ومنع الهلوسة: ${this.formatDecodingLabel(decodingOptions)} · ثقة ${Math.round(g4Confidence * 100)}%`,
+        `5) صياغة الرد النهائي المنظم بأسلوب Gemini 4 Hydrogen`,
+      ];
+
+      return {
+        text: formattedText,
+        example: bestMatch,
+        score: top.score,
+        mode: 'gemini4_reasoning',
+        decodingMethod: decodingOptions.method,
+        confidence: g4Confidence,
+        thinkingSteps: g4Steps,
+      };
+    }
+
     // In adaptive mode, synthesize autoregressively when no trained example strongly matches
     if (
       generationMode === 'adaptive' &&
@@ -4603,19 +4843,28 @@ export class LikeMeEngine {
 
   public async exportZipBlob(
     persona: string,
-    memory: Array<{ role: 'user' | 'ai'; text: string }>
+    memory: Array<{ role: 'user' | 'ai'; text: string }>,
+    warehouseFormat: WarehouseFormatId = 'standard'
   ): Promise<Blob> {
     const zip = new JSZip();
     const cleanArray = (arr: Float32Array): number[] =>
       Array.from(arr, (v) => (Number.isNaN(v) ? 0 : Number(v.toFixed(5))));
     const stats = this.getWarehouseStats();
     const vocabCount = this.vocab.length;
+    const isGemini4Warehouse = warehouseFormat === 'gemini4_hydrogen';
 
-    // 1. config.json (Root manifest & 8-step boot metadata)
+    // 1. config.json (Root manifest & boot metadata)
     const configPayload = {
-      project_name: 'مشروع-50000',
-      arch: 'like-me-neural-v2',
-      version: '2.5.0-sparse-warehouse',
+      project_name: isGemini4Warehouse
+        ? 'gemini4-hydrogen-warehouse'
+        : 'مشروع-50000',
+      warehouse_format: warehouseFormat,
+      arch: isGemini4Warehouse
+        ? 'gemini4-hydrogen-neural-v3'
+        : 'like-me-neural-v2',
+      version: isGemini4Warehouse
+        ? '3.0.0-gemini4-training-warehouse'
+        : '2.5.0-sparse-warehouse',
       vocab_size: vocabCount,
       slots: this.slots,
       dim: this.dim,
@@ -4628,6 +4877,7 @@ export class LikeMeEngine {
       max_repeats_per_word: this.maxRepeatsPerWord,
       training_method: this.trainingMethod,
       online_learning_enabled: this.onlineLearningEnabled,
+      strict_grounding_enabled: this.strictGroundingEnabled,
       total_train: this.totalTrain,
       total_weights: this.getTotalWeights(),
       repeated_word_updates: this.repeatedWordUpdates,
@@ -4635,16 +4885,27 @@ export class LikeMeEngine {
       rlhf_feedback_count: this.rlhfFeedbackCount,
       dpo_pairs_count: this.dpoPairsCount,
       rounds: this.rounds,
-      boot_sequence: [
-        '1. Unzip مشروع-50000.zip',
-        '2. Read config.json & vocab.json',
-        '3. Load weights/weights_sparse.npz & weights/transformer_core.json',
-        '4. Load vector/vectors.npy & vector/vector_index.faiss',
-        '5. Load graph/graph_nodes.csv & graph/graph_edges.csv',
-        '6. Load rag/rag_index.json & rag/docs/*',
-        '7. Open cache/kv_cache.bin & cache/memory.json',
-        '8. Ready to infer & reply',
-      ],
+      boot_sequence: isGemini4Warehouse
+        ? [
+            '1. Unzip gemini4-hydrogen-warehouse.zip',
+            '2. Read config.json & vocab.json',
+            '3. Load training/curriculum_shards.jsonl & checkpoint_manifest.json',
+            '4. Load training/replay_buffer.json & preference_pairs.jsonl',
+            '5. Load weights/weights_sparse.npz & transformer_core.json',
+            '6. Load vector/vectors.npy & vector_index.faiss',
+            '7. Load graph/graph_nodes.csv & graph_edges.csv',
+            '8. Load rag/rag_index.json & cache/kv_cache.bin',
+          ]
+        : [
+            '1. Unzip مشروع-50000.zip',
+            '2. Read config.json & vocab.json',
+            '3. Load weights/weights_sparse.npz & weights/transformer_core.json',
+            '4. Load vector/vectors.npy & vector/vector_index.faiss',
+            '5. Load graph/graph_nodes.csv & graph/graph_edges.csv',
+            '6. Load rag/rag_index.json & rag/docs/*',
+            '7. Open cache/kv_cache.bin & cache/memory.json',
+            '8. Ready to infer & reply',
+          ],
     };
     zip.file('config.json', JSON.stringify(configPayload, null, 2));
 
@@ -4866,8 +5127,95 @@ export class LikeMeEngine {
     };
     zip.file('cache/memory.json', JSON.stringify(memoryPayload, null, 2));
 
-    // 8. README.md
-    const readme = `# مشروع-50000 (Sparse Neural Warehouse)
+    // 8. /training/ -> Gemini 4 Hydrogen Training Warehouse Shards, Replay Buffer & Manifest
+    if (isGemini4Warehouse) {
+      const shardsJsonl = this.examples
+        .map((ex, idx) =>
+          JSON.stringify({
+            shard_id: `shard-${String(idx + 1).padStart(4, '0')}`,
+            stage: ex.qText ? 'sft_reasoning' : 'self_supervised',
+            prompt: ex.qText || null,
+            response: ex.aText,
+            weight: ex.weight,
+            tokens: ex.qWords.length + ex.aWords.length,
+          })
+        )
+        .join('\n');
+      zip.file(
+        'training/curriculum_shards.jsonl',
+        shardsJsonl || '{"shard_id":"shard-0000","stage":"empty","tokens":0}'
+      );
+
+      const prefPairs = this.examples
+        .filter((ex) => ex.weight >= 2)
+        .slice(0, 120)
+        .map((ex, idx) =>
+          JSON.stringify({
+            pair_id: idx + 1,
+            prompt: ex.qText,
+            chosen: ex.aText,
+            margin_weight: ex.weight,
+            alignment_source: 'gemini4_curriculum',
+          })
+        )
+        .join('\n');
+      zip.file(
+        'training/preference_pairs.jsonl',
+        prefPairs || ''
+      );
+
+      const replaySamples = this.getGemini4ReplaySamples(50);
+      zip.file(
+        'training/replay_buffer.json',
+        JSON.stringify(
+          {
+            strategy: 'prioritized_anti_forgetting',
+            replay_count: stats.replayBufferCount,
+            learning_gaps: this.learningGaps,
+            prioritized_lines: replaySamples,
+          },
+          null,
+          2
+        )
+      );
+
+      zip.file(
+        'training/checkpoint_manifest.json',
+        JSON.stringify(
+          {
+            warehouse_profile: 'gemini4-hydrogen',
+            optimizer: 'AdamW',
+            beta1: ADAM_BETA1,
+            beta2: ADAM_BETA2,
+            weight_decay: WEIGHT_DECAY,
+            adam_steps: this.adamStepCount,
+            training_method: this.trainingMethod,
+            strict_grounding_enabled: this.strictGroundingEnabled,
+            online_learning_enabled: this.onlineLearningEnabled,
+            loss_history: this.lossHistory.slice(-120),
+            saved_at: new Date().toISOString(),
+          },
+          null,
+          2
+        )
+      );
+    }
+
+    // 9. README.md
+    const readme = isGemini4Warehouse
+      ? `# Gemini 4 Hydrogen Training Warehouse (gemini4-hydrogen-warehouse.zip)
+
+## Training & Storage Architecture
+- \`training/curriculum_shards.jsonl\` — Curriculum shards (${stats.curriculumShardsCount} units)
+- \`training/preference_pairs.jsonl\` — Aligned DPO/RLHF preference pairs (${stats.alignmentPairsCount} events)
+- \`training/replay_buffer.json\` — Prioritized anti-forgetting replay queue (${stats.replayBufferCount} items)
+- \`training/checkpoint_manifest.json\` — AdamW optimizer & strict grounding state
+- \`weights/weights_sparse.npz\` — Sparse COO weights (${sparseData.length.toLocaleString('en-US')} stored)
+- \`vector/vectors.npy\` & \`vector_index.faiss\` — Semantic vectors (${vocabCount} × ${this.dim})
+- \`graph/graph_nodes.csv\` & \`graph_edges.csv\` — Knowledge graph (${vocabCount} nodes, ${stats.graphEdgesCount} edges)
+- \`rag/docs/\` & \`cache/kv_cache.bin\` — Retrieval corpus & KV attention cache
+`
+      : `# مشروع-50000 (Sparse Neural Warehouse)
 
 ## Structure
 - \`config.json\` — Project configuration, architecture (${this.layersCount}×${this.dim}), slots (${this.slots.toLocaleString('en-US')}/word)
@@ -4899,6 +5247,7 @@ export class LikeMeEngine {
     modelData: Partial<ExportedModelJson> & {
       training_method?: TrainingMethod;
       online_learning_enabled?: boolean;
+      strict_grounding_enabled?: boolean;
       rlhf_feedback_count?: number;
       dpo_pairs_count?: number;
       learning_gaps?: string[];
@@ -4924,6 +5273,9 @@ export class LikeMeEngine {
     }
     if (typeof modelData.online_learning_enabled === 'boolean') {
       this.onlineLearningEnabled = modelData.online_learning_enabled;
+    }
+    if (typeof modelData.strict_grounding_enabled === 'boolean') {
+      this.strictGroundingEnabled = modelData.strict_grounding_enabled;
     }
     if (typeof modelData.rlhf_feedback_count === 'number') {
       this.rlhfFeedbackCount = modelData.rlhf_feedback_count;
@@ -5243,6 +5595,7 @@ export async function parseImportedModelFile(file: File): Promise<{
         max_repeats_per_word: cfg.max_repeats_per_word,
         training_method: cfg.training_method,
         online_learning_enabled: cfg.online_learning_enabled,
+        strict_grounding_enabled: cfg.strict_grounding_enabled,
         rlhf_feedback_count: cfg.rlhf_feedback_count,
         dpo_pairs_count: cfg.dpo_pairs_count,
         total_train: cfg.total_train,

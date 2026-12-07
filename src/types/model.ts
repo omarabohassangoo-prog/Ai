@@ -82,7 +82,7 @@ export type ModelAutoProfileId =
 export interface Gemini4HydrogenTemplateOptions {
   reasoningTier: 'balanced' | 'deep_step_by_step' | 'max_precision';
   decodingProfile: 'conversational_top_p' | 'code_math_greedy' | 'zero_repeat_contrastive';
-  trainingPipeline: 'dual_self_online' | 'sft_structured' | 'dpo_aligned';
+  trainingPipeline: 'gemini4_curriculum' | 'dual_self_online' | 'sft_structured' | 'dpo_aligned';
   strictGrounding: boolean;
 }
 
@@ -106,14 +106,19 @@ export interface ModelAutoProfile {
   macroReferenceId?: 'market_70b' | 'human_brain' | 'gemini4_frontier';
 }
 
-export type GenerationMode = 'adaptive' | 'generative' | 'weight_only';
+export type GenerationMode =
+  | 'gemini4_hydrogen'
+  | 'adaptive'
+  | 'generative'
+  | 'weight_only';
 
 export type TrainingMethod =
   | 'self_supervised'
   | 'supervised'
   | 'rlhf'
   | 'dpo'
-  | 'online';
+  | 'online'
+  | 'gemini4_hydrogen';
 
 export type DecodingMethod =
   | 'greedy'
@@ -136,6 +141,7 @@ export type ReplyStrategy =
   | 'trained_match'
   | 'neural_evolved'
   | 'neural_generative'
+  | 'gemini4_reasoning'
   | 'self_awareness';
 
 export interface MemoryMessage {
@@ -221,6 +227,8 @@ export interface ModelSnapshot {
   selfReport: SelfEvolutionReport;
 }
 
+export type WarehouseFormatId = 'standard' | 'gemini4_hydrogen';
+
 export interface SparseWarehouseStats {
   storedSparseWeights: number;
   prunedWeakWeights: number;
@@ -231,6 +239,9 @@ export interface SparseWarehouseStats {
   graphNodesCount: number;
   graphEdgesCount: number;
   ragDocsCount: number;
+  curriculumShardsCount: number;
+  replayBufferCount: number;
+  alignmentPairsCount: number;
 }
 
 export interface TrainingProgress {

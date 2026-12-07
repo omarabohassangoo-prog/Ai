@@ -7,6 +7,7 @@ const ORDERED_TRAINING_METHODS: TrainingMethod[] = [
   'rlhf',
   'dpo',
   'online',
+  'gemini4_hydrogen',
 ];
 
 interface TrainingGuidePanelProps {
@@ -119,6 +120,7 @@ export function TrainingGuidePanel({
             <tbody className="divide-y divide-slate-800/60">
               {ORDERED_TRAINING_METHODS.map((mKey, idx) => {
                 const isActive = activeTrainingMethod === mKey;
+                const isGemini4 = mKey === 'gemini4_hydrogen';
                 const isDefaultCombo =
                   mKey === 'self_supervised' || (mKey === 'online' && snapshot.onlineLearningEnabled);
                 return (
@@ -126,13 +128,23 @@ export function TrainingGuidePanel({
                     key={mKey}
                     className={
                       isActive
-                        ? 'bg-emerald-500/10 text-emerald-200'
-                        : isDefaultCombo
-                          ? 'bg-sky-500/5 text-slate-200'
-                          : 'text-slate-300'
+                        ? isGemini4
+                          ? 'bg-violet-500/15 text-violet-200'
+                          : 'bg-emerald-500/10 text-emerald-200'
+                        : isGemini4
+                          ? 'bg-violet-500/5 text-violet-100'
+                          : isDefaultCombo
+                            ? 'bg-sky-500/5 text-slate-200'
+                            : 'text-slate-300'
                     }
                   >
-                    <td className="px-2.5 py-1.5 font-mono text-emerald-400">#{idx + 1}</td>
+                    <td
+                      className={`px-2.5 py-1.5 font-mono ${
+                        isGemini4 ? 'text-violet-300' : 'text-emerald-400'
+                      }`}
+                    >
+                      #{idx + 1}
+                    </td>
                     <td className="px-2.5 py-1.5 font-medium">{t.trainingMethodNames[mKey]}</td>
                     <td className="px-2.5 py-1.5 text-slate-400">{t.trainingMethodWeightEffects[mKey]}</td>
                   </tr>

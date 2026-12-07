@@ -1,3 +1,5 @@
+import type { TrainingMethod } from './model';
+
 export type AppLanguage = 'ar' | 'en' | 'es' | 'fr' | 'zh' | 'de' | 'ja';
 
 export interface LanguageDictionary {
@@ -72,6 +74,7 @@ export interface LanguageDictionary {
   gemini4DecodingGreedy: string;
   gemini4DecodingContrastive: string;
   gemini4PipelineLabel: string;
+  gemini4PipelineCurriculum: string;
   gemini4PipelineDual: string;
   gemini4PipelineSft: string;
   gemini4PipelineDpo: string;
@@ -121,6 +124,7 @@ export interface LanguageDictionary {
   // Chat Panel
   chatTitle: string;
   chatSubtitle: string;
+  chatModeGemini4: string;
   chatModeAdaptive: string;
   chatModeGreedy: string;
   chatModeSample: string;
@@ -137,6 +141,7 @@ export interface LanguageDictionary {
   chatStrategyNeural: string;
   chatStrategyEvolved: string;
   chatStrategySelfAware: string;
+  chatStrategyGemini4: string;
   chatStrategyMatch: string;
 
   // Reply Guide Panel
@@ -154,6 +159,8 @@ export interface LanguageDictionary {
   replyGuideStep5DescUnique: string;
   replyGuideStep5TitleRepeat: (repeats: number) => string;
   replyGuideStep5DescRepeat: (repeats: number) => string;
+  replyGuideGemini4Title: string;
+  replyGuideGemini4Desc: string;
   replyGuideFooterTip: string;
 
   // Training Studio
@@ -165,6 +172,7 @@ export interface LanguageDictionary {
   trainSearchPlaceholder: string;
   trainInsertAll: (count: number) => string;
   trainInsertPack: (count: number) => string;
+  trainInsertGemini4Pack: (count: number) => string;
   trainField: string;
   trainFromLine: string;
   trainCount: string;
@@ -290,10 +298,10 @@ export interface LanguageDictionary {
   trainingMethodsSubtitle: string;
   trainingActiveComboBadge: string;
   trainingGuideBtn: string;
-  trainingMethodNames: Record<'self_supervised' | 'supervised' | 'rlhf' | 'dpo' | 'online', string>;
-  trainingMethodStages: Record<'self_supervised' | 'supervised' | 'rlhf' | 'dpo' | 'online', string>;
-  trainingMethodWeightEffects: Record<'self_supervised' | 'supervised' | 'rlhf' | 'dpo' | 'online', string>;
-  trainingMethodDescs: Record<'self_supervised' | 'supervised' | 'rlhf' | 'dpo' | 'online', {
+  trainingMethodNames: Record<TrainingMethod, string>;
+  trainingMethodStages: Record<TrainingMethod, string>;
+  trainingMethodWeightEffects: Record<TrainingMethod, string>;
+  trainingMethodDescs: Record<TrainingMethod, {
     rule: string;
     example: string;
     pros: string;
@@ -331,6 +339,18 @@ export interface LanguageDictionary {
   warehouseWhySparseDesc: string;
   warehouseBootTitle: string;
   warehouseBootSteps: string[];
+  warehouseTabStandard: string;
+  warehouseTabGemini4: string;
+  warehouseGemini4Title: string;
+  warehouseGemini4Subtitle: string;
+  warehouseShardsLabel: string;
+  warehouseReplayLabel: string;
+  warehouseAlignPairsLabel: string;
+  warehouseExportGemini4Btn: string;
+  warehouseLoadReplayBtn: string;
+  warehouseGemini4BootTitle: string;
+  warehouseGemini4BootSteps: string[];
+  warehouseGemini4Desc: string;
 }
 
 export const LANGUAGES: Record<AppLanguage, { name: string; native: string; dir: 'rtl' | 'ltr' }> = {
@@ -412,6 +432,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     gemini4DecodingGreedy: 'برمجي ومنطقي صارم (Greedy)',
     gemini4DecodingContrastive: 'سرد طويل بدون تكرار (Contrastive)',
     gemini4PipelineLabel: '3. مسار التدريب والتكيّف',
+    gemini4PipelineCurriculum: 'منهجي هيدروجيني 3 مراحل (Gemini 4 Hydrogen #6)',
     gemini4PipelineDual: 'مزدوج: ذاتي #1 + مستمر حي #5',
     gemini4PipelineSft: 'مراقب منظّم خطوة بخطوة (SFT #2)',
     gemini4PipelineDpo: 'تفضيل مباشر + حي (DPO #4 + #5)',
@@ -458,6 +479,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
 
     chatTitle: 'المحادثة والتفكير العصبي',
     chatSubtitle: 'يولّد الردود كلمة بكلمة من الأوزان والانتقالات',
+    chatModeGemini4: 'أسلوب Gemini 4 Hydrogen (منظم)',
     chatModeAdaptive: 'توليد تكيفي هجين',
     chatModeGreedy: 'أعلى احتمال (حتمي)',
     chatModeSample: 'توليد حر استكشافي',
@@ -474,6 +496,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     chatStrategyNeural: 'توليد عصبي حر',
     chatStrategyEvolved: 'استدلال هجين متطور',
     chatStrategySelfAware: 'تعرّف ذاتي حي',
+    chatStrategyGemini4: 'أسلوب Gemini 4 Hydrogen',
     chatStrategyMatch: 'تطابق بالأوزان',
 
     replyGuideTitle: 'شرح طريقة الرد والتفكير',
@@ -490,6 +513,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     replyGuideStep5DescUnique: 'يرصد الأسئلة الضعيفة كفجوات تعلم، ويرفع وزن الخانات السياقية مع تشديد منع تكرار الكلمات دون زيادة حجم القاموس مع حفظ الأوزان السابقة.',
     replyGuideStep5TitleRepeat: (r) => `تحسين الرد عبر النسخ السياقية (${r}×/كلمة)`,
     replyGuideStep5DescRepeat: (r) => `يختار المحرك نسخة الكلمة المطابقة لسياق السؤال من بين ${r} نسخ متاحة، ويدمج احتمالاتها في طبقة الإخراج ليخرج الرد بصياغة عربية نظيفة ومطابقة للمعنى المقصود.`,
+    replyGuideGemini4Title: 'طريقة الرد مثل Gemini 4 Hydrogen (التفكير المنظم)',
+    replyGuideGemini4Desc: 'يفكك السؤال عبر 5 خطوات: تحليل السياق، تمرير الانتباه، تجميع حتى 3 أدلة موزونة متكاملة، التحقق الصارم لمنع الهلوسة، وصياغة رد منظم بنقاط مساندة.',
     replyGuideFooterTip: 'للتجربة: اسأل بصيغة مطابقة للتدريب ثم بدّل كلمة واحدة لمراقبة أثر النقاط (+2 / +1 / +10) ووزن المثال.',
 
     trainTitle: 'استوديو التدريب (وزن فقط)',
@@ -500,6 +525,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     trainSearchPlaceholder: 'ابحث في عينات التدريب حسب الكلمة أو العبارة...',
     trainInsertAll: (c) => `إدراج جميع العينات (${c.toLocaleString('en-US')})`,
     trainInsertPack: (c) => `حزمة تصميم المشاريع (${c.toLocaleString('en-US')})`,
+    trainInsertGemini4Pack: (c) => `حزمة Gemini 4 Hydrogen (${c.toLocaleString('en-US')})`,
     trainField: 'المجال',
     trainFromLine: 'من سطر',
     trainCount: 'العدد',
@@ -670,6 +696,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '3. التعلم بالتعزيز RLHF',
       dpo: '4. التعلم من التفضيل DPO',
       online: '5. التعلم المستمر Online Learning',
+      gemini4_hydrogen: '6. تدريب Gemini 4 Hydrogen المنهجي',
     },
     trainingMethodStages: {
       self_supervised: 'التأسيس (99% من الأوزان)',
@@ -677,6 +704,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: 'المكافأة والعقاب',
       dpo: 'تفضيل مباشر (النسخة الأحدث)',
       online: 'فكرتك — التحديث المستمر',
+      gemini4_hydrogen: 'المناهج + المحاذاة + التباين',
     },
     trainingMethodWeightEffects: {
       self_supervised: 'تبني الأوزان من الصفر',
@@ -684,6 +712,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: 'تكافئ الأوزان الصح',
       dpo: 'تفضل وزن على وزن',
       online: 'تحدث الأوزان طول الوقت',
+      gemini4_hydrogen: 'تأسيس ذاتي + SFT + تباين منضبط',
     },
     trainingMethodDescs: {
       self_supervised: {
@@ -715,6 +744,12 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
         example: 'إذا كتبت "انا في إب" ← يرفع وزن (انا ↔ إب) تلقائياً ليتذكرها في المحادثة التالية.',
         pros: 'يتطور معك لحظياً ويتعلم من كل حوار.',
         cons: 'حساس: إذا علّمه أحدهم معلومة خاطئة قد يخزنها إذا لم تراجَع.',
+      },
+      gemini4_hydrogen: {
+        rule: 'يدمج 3 مراحل في خطوة واحدة: تأسيس ذاتي بحماية عالية (2.8×)، ثم محاذاة SFT على الإجابة، ثم هامش تباين ضد الإجابة المرفوضة.',
+        example: 'سؤال | جواب [| خطأ مرفوض] ← يحفظ الذاكرة القديمة، يرتب منطق الجواب، ويبعد المسار المرفوض.',
+        pros: 'أعلى ثبات وتنظيم ومنع للهلوسة مع حماية المعرفة السابقة من النسيان.',
+        cons: 'يستفيد أكثر عندما تحتوي الجمل على أزواج سؤال وجواب واضحة.',
       },
     },
     trainingMethodSummaryTitle: 'ملخص ترتيب الـ 5 طرق على مخطط الـ 50,000 وزن',
@@ -756,6 +791,24 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '7. فتح cache/kv_cache.bin و memory.json',
       '8. جاهز للرد والتعلم المستمر',
     ],
+    warehouseTabStandard: 'مخزن مشروع-50000.zip',
+    warehouseTabGemini4: 'مخزن Gemini 4 Hydrogen للتدريب',
+    warehouseGemini4Title: 'مخزن تدريب Gemini 4 Hydrogen (شرائح المناهج + ذاكرة الإعادة + أزواج التفضيل)',
+    warehouseGemini4Subtitle: 'يضيف طبقة تدريب منهجية معزولة فوق الأوزان المتناثرة لحفظ الشرائح، فجوات التعلم للإعادة (Replay)، ونقطة الاسترجاع.',
+    warehouseShardsLabel: 'شرائح المناهج (JSONL)',
+    warehouseReplayLabel: 'دفعات الإعادة (Replay Buffer)',
+    warehouseAlignPairsLabel: 'أزواج التفضيل والمحاذاة',
+    warehouseExportGemini4Btn: 'تصدير gemini4-hydrogen-warehouse.zip',
+    warehouseLoadReplayBtn: 'تجهيز دفعة الإعادة للتدريب',
+    warehouseGemini4BootTitle: 'خط أنابيب مخزن Gemini 4 Hydrogen:',
+    warehouseGemini4BootSteps: [
+      '1. /training/curriculum_shards.jsonl (أمثلة مرتبة حسب الوزن)',
+      '2. /training/preference_pairs.jsonl (أزواج SFT و DPO)',
+      '3. /training/replay_buffer.json (فجوات التعلم والأمثلة الأضعف)',
+      '4. /training/checkpoint_manifest.json (بصمة التوازن والهلوسة)',
+      '5. دمج مع /weights/weights_sparse.npz + /vector + /graph + /rag',
+    ],
+    warehouseGemini4Desc: 'يُنظّم المخزن بيانات التدريب في شرائح JSONL ويحتفظ بأمثلة الإعادة (Replay) لمعالجة فجوات التعلم دون نسيان الأوزان السابقة.',
   },
 
   en: {
@@ -826,6 +879,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     gemini4DecodingGreedy: 'Code & Logic Strict (Greedy)',
     gemini4DecodingContrastive: 'Long-Form Zero-Repeat (Contrastive)',
     gemini4PipelineLabel: '3. Training & Adaptation Pipeline',
+    gemini4PipelineCurriculum: '3-Phase Hydrogen Curriculum (Gemini 4 Hydrogen #6)',
     gemini4PipelineDual: 'Dual: Self-Supervised #1 + Online #5',
     gemini4PipelineSft: 'Structured Step-by-Step SFT (#2)',
     gemini4PipelineDpo: 'DPO Preference + Live Online (#4 + #5)',
@@ -872,6 +926,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
 
     chatTitle: 'Neural Chat & Reasoning',
     chatSubtitle: 'Generates responses token by token from weights & transitions',
+    chatModeGemini4: 'Gemini 4 Hydrogen Style (Structured)',
     chatModeAdaptive: 'Adaptive Hybrid Generation',
     chatModeGreedy: 'Greedy Highest Probability',
     chatModeSample: 'Exploratory Free Sampling',
@@ -888,6 +943,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     chatStrategyNeural: 'Neural Generative',
     chatStrategyEvolved: 'Evolved Hybrid Inference',
     chatStrategySelfAware: 'Live Self-Awareness',
+    chatStrategyGemini4: 'Gemini 4 Hydrogen Reasoning',
     chatStrategyMatch: 'Trained Weights Match',
 
     replyGuideTitle: 'How the Model Reasons & Replies',
@@ -904,6 +960,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     replyGuideStep5DescUnique: 'Identifies unconfident replies as learning gaps, reinforcing slot weights while strictly penalizing repetition.',
     replyGuideStep5TitleRepeat: (r) => `Multi-Sense Refinement (${r}× variants)`,
     replyGuideStep5DescRepeat: (r) => `Selects the contextual variant among ${r} available copies, fusing output probabilities for precise meaning resolution.`,
+    replyGuideGemini4Title: 'Gemini 4 Hydrogen Reply Method (Structured Reasoning)',
+    replyGuideGemini4Desc: 'Executes a 5-step pipeline: intent & context decomposition, attention routing, multi-evidence synthesis (up to 3 aligned sources), strict anti-hallucination audit, and structured output.',
     replyGuideFooterTip: 'Experiment tip: Ask a question matching training, then alter one word to observe point shifts (+2 / +1 / +10).',
 
     trainTitle: 'Training Studio (Weight Only)',
@@ -914,6 +972,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     trainSearchPlaceholder: 'Search training samples by keyword or phrase...',
     trainInsertAll: (c) => `Insert All Samples (${c.toLocaleString('en-US')})`,
     trainInsertPack: (c) => `Insert Projects Pack (${c.toLocaleString('en-US')})`,
+    trainInsertGemini4Pack: (c) => `Gemini 4 Hydrogen Pack (${c.toLocaleString('en-US')})`,
     trainField: 'Category',
     trainFromLine: 'From line',
     trainCount: 'Count',
@@ -1084,6 +1143,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '3. RLHF (Reward & Penalty)',
       dpo: '4. DPO (Direct Preference)',
       online: '5. Online Learning (Live Chat)',
+      gemini4_hydrogen: '6. Gemini 4 Hydrogen Curriculum',
     },
     trainingMethodStages: {
       self_supervised: 'Foundation (99% of weights)',
@@ -1091,6 +1151,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: 'Reward Model (10/10 vs 0/10)',
       dpo: 'Modern Alignment (No Reward Loop)',
       online: 'Your Architecture (Always Updating)',
+      gemini4_hydrogen: '3-Phase Curriculum + Contrastive',
     },
     trainingMethodWeightEffects: {
       self_supervised: 'Builds weights from scratch',
@@ -1098,6 +1159,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: 'Rewards correct weights',
       dpo: 'Prefers winning weights directly',
       online: 'Updates weights continuously',
+      gemini4_hydrogen: 'Protected Self-Sup + SFT + Margin',
     },
     trainingMethodDescs: {
       self_supervised: {
@@ -1129,6 +1191,12 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
         example: 'Say "I am in Ibb" -> automatically strengthens (I <-> Ibb) for next turn.',
         pros: 'Evolves continuously with you during conversation.',
         cons: 'Risky if someone feeds false facts without moderation.',
+      },
+      gemini4_hydrogen: {
+        rule: 'Combines 3 unified stages per line: high-preservation Self-Supervised foundation (2.8x), SFT answer alignment, and contrastive rejection margin.',
+        example: 'Question | Answer [| Rejected] -> preserves core slots, structures Q->A logic, and suppresses weak guesses.',
+        pros: 'Highest reasoning stability and anti-hallucination resilience without catastrophic forgetting.',
+        cons: 'Works best when training samples include structured Q&A or preference triples.',
       },
     },
     trainingMethodSummaryTitle: '5-Stage Weight Update Matrix (50,000-Slot Blueprint)',
@@ -1170,6 +1238,24 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '7. Open cache/kv_cache.bin & memory.json',
       '8. Ready to infer & reply',
     ],
+    warehouseTabStandard: 'Project-50000.zip',
+    warehouseTabGemini4: 'Gemini 4 Hydrogen Warehouse',
+    warehouseGemini4Title: 'Gemini 4 Hydrogen Training Warehouse (Curriculum Shards + Replay Buffer + Alignment Pairs)',
+    warehouseGemini4Subtitle: 'Layers structured curriculum shards, low-weight replay items, and preference pairs directly atop the sparse warehouse.',
+    warehouseShardsLabel: 'Curriculum Shards (JSONL)',
+    warehouseReplayLabel: 'Replay Buffer Queue',
+    warehouseAlignPairsLabel: 'Alignment & Preference Pairs',
+    warehouseExportGemini4Btn: 'Export gemini4-hydrogen-warehouse.zip',
+    warehouseLoadReplayBtn: 'Stage Replay Batch to Studio',
+    warehouseGemini4BootTitle: 'Gemini 4 Hydrogen Warehouse Layout:',
+    warehouseGemini4BootSteps: [
+      '1. /training/curriculum_shards.jsonl (Difficulty-sorted units)',
+      '2. /training/preference_pairs.jsonl (SFT + DPO contrast pairs)',
+      '3. /training/replay_buffer.json (Learning gaps + low-weight samples)',
+      '4. /training/checkpoint_manifest.json (Grounding & curriculum hash)',
+      '5. Bundled with /weights/weights_sparse.npz + /vector + /graph + /rag',
+    ],
+    warehouseGemini4Desc: 'Organizes training memory into structured JSONL shards and replay buffers so weak spots are re-trained without overwriting core weights.',
   },
 
   es: {
@@ -1240,6 +1326,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     gemini4DecodingGreedy: 'Código y Lógica Estricta (Greedy)',
     gemini4DecodingContrastive: 'Texto Largo Sin Repetición (Contrastive)',
     gemini4PipelineLabel: '3. Flujo de Entrenamiento',
+    gemini4PipelineCurriculum: 'Currículo 3 Fases (Gemini 4 Hydrogen #6)',
     gemini4PipelineDual: 'Dual: Autosupervisado #1 + Continuo #5',
     gemini4PipelineSft: 'Supervisado Estructurado SFT (#2)',
     gemini4PipelineDpo: 'Alineación DPO + Continuo (#4 + #5)',
@@ -1286,6 +1373,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
 
     chatTitle: 'Chat y Razonamiento Neuronal',
     chatSubtitle: 'Genera respuestas token por token desde pesos y transiciones',
+    chatModeGemini4: 'Estilo Gemini 4 Hydrogen (Estructurado)',
     chatModeAdaptive: 'Generación Híbrida Adaptativa',
     chatModeGreedy: 'Máxima Probabilidad (Codiciosa)',
     chatModeSample: 'Muestreo Libre Exploratorio',
@@ -1302,6 +1390,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     chatStrategyNeural: 'Generativa Neuronal',
     chatStrategyEvolved: 'Inferencia Híbrida Evolucionada',
     chatStrategySelfAware: 'Autoconocimiento en Vivo',
+    chatStrategyGemini4: 'Razonamiento Gemini 4 Hydrogen',
     chatStrategyMatch: 'Coincidencia de Pesos',
 
     replyGuideTitle: 'Cómo Razona y Responde el Modelo',
@@ -1318,6 +1407,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     replyGuideStep5DescUnique: 'Detecta preguntas débiles y refuerza ranuras contextuales penalizando la repetición.',
     replyGuideStep5TitleRepeat: (r) => `Refinamiento Multisentido (${r}× variantes)`,
     replyGuideStep5DescRepeat: (r) => `Selecciona la variante contextual adecuada entre ${r} copias para máxima precisión.`,
+    replyGuideGemini4Title: 'Método de Respuesta Gemini 4 Hydrogen',
+    replyGuideGemini4Desc: 'Ejecuta 5 pasos: análisis contextual, atención neuronal, síntesis de hasta 3 evidencias ponderadas, auditoría anti-alucinación y formato estructurado.',
     replyGuideFooterTip: 'Consejo: Pregunte con redacción idéntica al entrenamiento y cambie una palabra para ver variaciones.',
 
     trainTitle: 'Estudio de Entrenamiento (Solo Pesos)',
@@ -1328,6 +1419,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     trainSearchPlaceholder: 'Buscar muestras de entrenamiento por palabra...',
     trainInsertAll: (c) => `Insertar Todas las Muestras (${c.toLocaleString('en-US')})`,
     trainInsertPack: (c) => `Insertar Paquete de Proyectos (${c.toLocaleString('en-US')})`,
+    trainInsertGemini4Pack: (c) => `Paquete Gemini 4 Hydrogen (${c.toLocaleString('en-US')})`,
     trainField: 'Categoría',
     trainFromLine: 'Desde línea',
     trainCount: 'Cantidad',
@@ -1498,6 +1590,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '3. RLHF (Recompensa/Castigo)',
       dpo: '4. DPO (Preferencia Directa)',
       online: '5. Aprendizaje En Línea',
+      gemini4_hydrogen: '6. Currículo Gemini 4 Hydrogen',
     },
     trainingMethodStages: {
       self_supervised: 'Fundación (99% de los pesos)',
@@ -1505,6 +1598,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: 'Recompensa 10/10 vs 0/10',
       dpo: 'Alineación Moderna',
       online: 'Tu Idea — Tiempo Real',
+      gemini4_hydrogen: 'Currículo 3 Fases + Contraste',
     },
     trainingMethodWeightEffects: {
       self_supervised: 'Construye pesos desde cero',
@@ -1512,6 +1606,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: 'Premia los pesos correctos',
       dpo: 'Prefiere un peso sobre otro',
       online: 'Actualiza pesos continuamente',
+      gemini4_hydrogen: 'Base Protegida + SFT + Margen',
     },
     trainingMethodDescs: {
       self_supervised: {
@@ -1543,6 +1638,12 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
         example: 'Si dices "Estoy en Ibb" refuerza (Estoy <-> Ibb) al instante.',
         pros: 'Evoluciona contigo en vivo.',
         cons: 'Riesgo si aprende datos falsos.',
+      },
+      gemini4_hydrogen: {
+        rule: 'Combina 3 fases por línea: base autosupervisada protegida (2.8x), alineación SFT en la respuesta y margen contrastivo ante errores.',
+        example: 'Pregunta | Respuesta [| Rechazo] -> protege ranuras previas y ordena el razonamiento.',
+        pros: 'Máxima estabilidad y menor alucinación sin olvidar lo aprendido.',
+        cons: 'Rinde mejor con pares P/R o ejemplos contrastivos.',
       },
     },
     trainingMethodSummaryTitle: 'Resumen de los 5 Métodos sobre 50,000 Ranuras',
@@ -1584,6 +1685,24 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '7. Abrir cache/kv_cache.bin',
       '8. Listo para responder',
     ],
+    warehouseTabStandard: 'Proyecto-50000.zip',
+    warehouseTabGemini4: 'Almacén Gemini 4 Hydrogen',
+    warehouseGemini4Title: 'Almacén de Entrenamiento Gemini 4 Hydrogen (Shards + Replay + Pares)',
+    warehouseGemini4Subtitle: 'Añade fragmentos curriculares JSONL, búfer de repetición y pares de preferencia sobre el almacén disperso.',
+    warehouseShardsLabel: 'Fragmentos Curriculares',
+    warehouseReplayLabel: 'Búfer de Repetición (Replay)',
+    warehouseAlignPairsLabel: 'Pares de Alineación',
+    warehouseExportGemini4Btn: 'Exportar gemini4-hydrogen-warehouse.zip',
+    warehouseLoadReplayBtn: 'Cargar Lote Replay al Estudio',
+    warehouseGemini4BootTitle: 'Estructura de Almacén Gemini 4 Hydrogen:',
+    warehouseGemini4BootSteps: [
+      '1. /training/curriculum_shards.jsonl (Unidades ordenadas)',
+      '2. /training/preference_pairs.jsonl (Pares SFT + DPO)',
+      '3. /training/replay_buffer.json (Brechas y pesos débiles)',
+      '4. /training/checkpoint_manifest.json (Estado de verificación)',
+      '5. Integrado con /weights/weights_sparse.npz + /vector + /graph + /rag',
+    ],
+    warehouseGemini4Desc: 'Organiza el entrenamiento en fragmentos JSONL y cola de repetición para reforzar puntos débiles sin borrar pesos centrales.',
   },
 
   fr: {
@@ -1654,6 +1773,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     gemini4DecodingGreedy: 'Code et Logique Stricte (Greedy)',
     gemini4DecodingContrastive: 'Long Format Sans Répétition (Contrastive)',
     gemini4PipelineLabel: '3. Pipeline d’Entraînement',
+    gemini4PipelineCurriculum: 'Curriculum 3 Phases (Gemini 4 Hydrogen #6)',
     gemini4PipelineDual: 'Double : Auto-supervisé #1 + Continu #5',
     gemini4PipelineSft: 'Supervisé Structuré SFT (#2)',
     gemini4PipelineDpo: 'Alignement DPO + Continu (#4 + #5)',
@@ -1700,6 +1820,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
 
     chatTitle: 'Discussion & Raisonnement Neural',
     chatSubtitle: 'Génère des réponses mot par mot à partir des poids et transitions',
+    chatModeGemini4: 'Style Gemini 4 Hydrogen (Structuré)',
     chatModeAdaptive: 'Génération Hybride Adaptative',
     chatModeGreedy: 'Plus Haute Probabilité (Gloutonne)',
     chatModeSample: 'Échantillonnage Libre Exploratoire',
@@ -1716,6 +1837,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     chatStrategyNeural: 'Générative Neurale',
     chatStrategyEvolved: 'Inférence Hybride Évoluée',
     chatStrategySelfAware: 'Conscience de Soi en Direct',
+    chatStrategyGemini4: 'Raisonnement Gemini 4 Hydrogen',
     chatStrategyMatch: 'Correspondance des Poids',
 
     replyGuideTitle: 'Comment le Modèle Raisonne et Répond',
@@ -1732,6 +1854,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     replyGuideStep5DescUnique: 'Repère les questions faibles et renforce les slots contextuels en pénalisant la répétition.',
     replyGuideStep5TitleRepeat: (r) => `Raffinement Multi-Sens (${r}× variantes)`,
     replyGuideStep5DescRepeat: (r) => `Sélectionne la variante contextuelle adéquate parmi ${r} copies pour une précision maximale.`,
+    replyGuideGemini4Title: 'Méthode de Réponse Gemini 4 Hydrogen',
+    replyGuideGemini4Desc: 'Pipeline en 5 étapes : décomposition du contexte, attention neurale, synthèse multi-preuves (jusqu’à 3 sources), audit anti-hallucination et mise en forme structurée.',
     replyGuideFooterTip: 'Astuce : Posez une question identique à l’entraînement et changez un mot pour observer les points.',
 
     trainTitle: 'Atelier d’Entraînement (Poids Uniquement)',
@@ -1742,6 +1866,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     trainSearchPlaceholder: 'Rechercher des échantillons par mot-clé...',
     trainInsertAll: (c) => `Insérer Tous les Échantillons (${c.toLocaleString('en-US')})`,
     trainInsertPack: (c) => `Insérer Pack Projets (${c.toLocaleString('en-US')})`,
+    trainInsertGemini4Pack: (c) => `Pack Gemini 4 Hydrogen (${c.toLocaleString('en-US')})`,
     trainField: 'Domaine',
     trainFromLine: 'De la ligne',
     trainCount: 'Nombre',
@@ -1912,6 +2037,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '3. RLHF (Récompense/Sanction)',
       dpo: '4. DPO (Préférence Directe)',
       online: '5. Apprentissage En Ligne',
+      gemini4_hydrogen: '6. Curriculum Gemini 4 Hydrogen',
     },
     trainingMethodStages: {
       self_supervised: 'Fondation (99% des poids)',
@@ -1919,6 +2045,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: 'Score 10/10 vs 0/10',
       dpo: 'Alignement Moderne',
       online: 'Votre Concept — Temps Réel',
+      gemini4_hydrogen: 'Curriculum 3 Phases + Contraste',
     },
     trainingMethodWeightEffects: {
       self_supervised: 'Bâtit les poids de zéro',
@@ -1926,6 +2053,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: 'Récompense les bons poids',
       dpo: 'Préfère un poids à un autre',
       online: 'Met à jour en continu',
+      gemini4_hydrogen: 'Base Protégée + SFT + Marge',
     },
     trainingMethodDescs: {
       self_supervised: {
@@ -1957,6 +2085,12 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
         example: 'Écrire "Je suis à Ibb" relie (Je <-> Ibb) pour le tour suivant.',
         pros: 'Évolue continuellement avec vous.',
         cons: 'Risque de mémoriser de fausses infos.',
+      },
+      gemini4_hydrogen: {
+        rule: 'Enchaîne 3 phases par ligne : fondation protégée (2.8x), alignement SFT sur la réponse et marge contrastive.',
+        example: 'Question | Réponse [| Rejet] -> préserve les emplacements clés et réduit la dérive.',
+        pros: 'Stabilité maximale et meilleure résistance aux hallucinations.',
+        cons: 'Optimal avec des paires Q/R ou exemples contrastifs.',
       },
     },
     trainingMethodSummaryTitle: 'Synthèse des 5 Méthodes (50 000 Emplacements)',
@@ -1998,6 +2132,24 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '7. Ouvrir cache/kv_cache.bin',
       '8. Prêt à répondre',
     ],
+    warehouseTabStandard: 'Projet-50000.zip',
+    warehouseTabGemini4: 'Entrepôt Gemini 4 Hydrogen',
+    warehouseGemini4Title: 'Entrepôt d’Entraînement Gemini 4 Hydrogen (Shards + Replay + Paires)',
+    warehouseGemini4Subtitle: 'Ajoute des shards JSONL ordonnés, un tampon de relecture et des paires d’alignement au stockage creux.',
+    warehouseShardsLabel: 'Shards Curriculum',
+    warehouseReplayLabel: 'Tampon de Relecture (Replay)',
+    warehouseAlignPairsLabel: 'Paires d’Alignement',
+    warehouseExportGemini4Btn: 'Exporter gemini4-hydrogen-warehouse.zip',
+    warehouseLoadReplayBtn: 'Charger le Lot Replay',
+    warehouseGemini4BootTitle: 'Structure Gemini 4 Hydrogen :',
+    warehouseGemini4BootSteps: [
+      '1. /training/curriculum_shards.jsonl (Unités triées)',
+      '2. /training/preference_pairs.jsonl (Paires SFT + DPO)',
+      '3. /training/replay_buffer.json (Lacunes & poids faibles)',
+      '4. /training/checkpoint_manifest.json (Journal de contrôle)',
+      '5. Combiné à /weights/weights_sparse.npz + /vector + /graph + /rag',
+    ],
+    warehouseGemini4Desc: 'Structure la mémoire d’entraînement en shards JSONL et relecture ciblée pour corriger les lacunes sans effacer les acquis.',
   },
 
   zh: {
@@ -2068,6 +2220,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     gemini4DecodingGreedy: '代码与严密逻辑 (Greedy)',
     gemini4DecodingContrastive: '长文零重复 (Contrastive)',
     gemini4PipelineLabel: '3. 训练与进化流水线',
+    gemini4PipelineCurriculum: '三阶段氢能课程训练 (Gemini 4 Hydrogen #6)',
     gemini4PipelineDual: '双引擎：自监督 #1 + 实时在线学习 #5',
     gemini4PipelineSft: '结构化分步监督微调 (SFT #2)',
     gemini4PipelineDpo: '直接偏好对齐 + 在线 (#4 + #5)',
@@ -2114,6 +2267,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
 
     chatTitle: '神经对话与推理',
     chatSubtitle: '基于权重矩阵与转移链逐词生成回答',
+    chatModeGemini4: 'Gemini 4 Hydrogen 结构化推理',
     chatModeAdaptive: '自适应混合生成',
     chatModeGreedy: '贪婪最高概率（确定性）',
     chatModeSample: '探索性自由采样',
@@ -2130,6 +2284,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     chatStrategyNeural: '自由神经生成',
     chatStrategyEvolved: '进化混合推理',
     chatStrategySelfAware: '实时自我认知',
+    chatStrategyGemini4: 'Gemini 4 Hydrogen 推理',
     chatStrategyMatch: '权重精准匹配',
 
     replyGuideTitle: '模型如何思考与回答',
@@ -2146,6 +2301,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     replyGuideStep5DescUnique: '将低置信度问题捕获为学习缺口，增强上下文槽权重同时严厉惩罚复读。',
     replyGuideStep5TitleRepeat: (r) => `多义词上下文精细化（${r}倍变体）`,
     replyGuideStep5DescRepeat: (r) => `在 ${r} 个候选副本中精确挑选贴合当前语境的变体以消解歧义。`,
+    replyGuideGemini4Title: 'Gemini 4 Hydrogen 回答机制（结构化推理）',
+    replyGuideGemini4Desc: '执行5步深度流水线：拆解上下文意图、注意力聚焦路由、汇聚最多3条加权证据、防幻觉严格核验，以及条理清晰的重点总结。',
     replyGuideFooterTip: '实验提示：使用与训练完全一致的句式提问，随后仅替换一个词观察分值变化。',
 
     trainTitle: '训练工坊（仅权重）',
@@ -2156,6 +2313,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     trainSearchPlaceholder: '按关键词或短语搜索训练样本...',
     trainInsertAll: (c) => `导入全部样本（${c.toLocaleString('en-US')}）`,
     trainInsertPack: (c) => `导入项目架构包（${c.toLocaleString('en-US')}）`,
+    trainInsertGemini4Pack: (c) => `Gemini 4 Hydrogen 样本包（${c.toLocaleString('en-US')}）`,
     trainField: '领域类别',
     trainFromLine: '起始行',
     trainCount: '数量',
@@ -2326,6 +2484,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '3. 人类反馈强化学习 RLHF',
       dpo: '4. 直接偏好优化 DPO',
       online: '5. 在线持续学习 Online',
+      gemini4_hydrogen: '6. Gemini 4 Hydrogen 课程训练',
     },
     trainingMethodStages: {
       self_supervised: '打基础（99% 权重）',
@@ -2333,6 +2492,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '奖励与惩罚（10/10 与 0/10）',
       dpo: '新一代偏好对齐',
       online: '实时对话持续更新',
+      gemini4_hydrogen: '三阶段课程 + 对比对齐',
     },
     trainingMethodWeightEffects: {
       self_supervised: '从零构建权重',
@@ -2340,6 +2500,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '奖励正确权重',
       dpo: '直接偏好优胜权重',
       online: '实时持续更新权重',
+      gemini4_hydrogen: '保护式自监督 + SFT + 对比边界',
     },
     trainingMethodDescs: {
       self_supervised: {
@@ -2371,6 +2532,12 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
         example: '你说“我在伊卜”会自动增强（我 <-> 伊卜）关联。',
         pros: '随对话实时进化成长。',
         cons: '若输入错误信息可能被直接记住。',
+      },
+      gemini4_hydrogen: {
+        rule: '单行融合三阶段：高保护自监督打底 (2.8x)、SFT 回答结构对齐、以及对拒绝答案的对比惩罚边界。',
+        example: '问题 | 答案 [| 拒绝项] -> 保留已有记忆、理顺推理并压低误答权重。',
+        pros: '具备极高推理稳定性与抗幻觉能力，防止遗忘旧知识。',
+        cons: '搭配问答对或正反偏好三元组时效果最佳。',
       },
     },
     trainingMethodSummaryTitle: '5 种训练方法权重更新总表',
@@ -2412,6 +2579,24 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '7. 打开 cache/kv_cache.bin 与 memory.json',
       '8. 准备就绪开始推理回复',
     ],
+    warehouseTabStandard: 'Project-50000.zip',
+    warehouseTabGemini4: 'Gemini 4 Hydrogen 训练仓库',
+    warehouseGemini4Title: 'Gemini 4 Hydrogen 训练仓库（课程分片 + 回放缓冲 + 对齐样本对）',
+    warehouseGemini4Subtitle: '在稀疏权重仓库之上新增结构化课程 JSONL 分片、弱项回放队列与偏好对齐检查点。',
+    warehouseShardsLabel: '课程分片数 (JSONL)',
+    warehouseReplayLabel: '回放缓冲队列',
+    warehouseAlignPairsLabel: '对齐与偏好样本对',
+    warehouseExportGemini4Btn: '导出 gemini4-hydrogen-warehouse.zip',
+    warehouseLoadReplayBtn: '一键载入回放批次至训练区',
+    warehouseGemini4BootTitle: 'Gemini 4 Hydrogen 仓库目录：',
+    warehouseGemini4BootSteps: [
+      '1. /training/curriculum_shards.jsonl（按权重难度排序的课程分片）',
+      '2. /training/preference_pairs.jsonl（SFT 与 DPO 对齐样本）',
+      '3. /training/replay_buffer.json（知识盲区与低权重回放样本）',
+      '4. /training/checkpoint_manifest.json（严格核验与检查点清单）',
+      '5. 与 /weights/weights_sparse.npz + /vector + /graph + /rag 一体打包',
+    ],
+    warehouseGemini4Desc: '将训练记录整理为分片与回放队列，精准补强知识盲区而不破坏核心权重。',
   },
 
   de: {
@@ -2482,6 +2667,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     gemini4DecodingGreedy: 'Code & Strenge Logik (Greedy)',
     gemini4DecodingContrastive: 'Langtext Ohne Wiederholung (Contrastive)',
     gemini4PipelineLabel: '3. Trainings- & Anpassungspipeline',
+    gemini4PipelineCurriculum: '3-Phasen-Hydrogen-Curriculum (Gemini 4 Hydrogen #6)',
     gemini4PipelineDual: 'Dual: Selbstüberwacht #1 + Live-Online #5',
     gemini4PipelineSft: 'Strukturiertes SFT (#2)',
     gemini4PipelineDpo: 'DPO-Präferenz + Live-Online (#4 + #5)',
@@ -2528,6 +2714,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
 
     chatTitle: 'Chat & Neuronales Denken',
     chatSubtitle: 'Generiert Antworten Wort für Wort aus Gewichten und Übergängen',
+    chatModeGemini4: 'Gemini 4 Hydrogen Stil (Strukturiert)',
     chatModeAdaptive: 'Adaptive hybride Generierung',
     chatModeGreedy: 'Höchste Wahrscheinlichkeit (Greedy)',
     chatModeSample: 'Freies exploratives Sampling',
@@ -2544,6 +2731,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     chatStrategyNeural: 'Neuronale Generierung',
     chatStrategyEvolved: 'Evolvierter hybrider Schluss',
     chatStrategySelfAware: 'Live-Selbstwahrnehmung',
+    chatStrategyGemini4: 'Gemini 4 Hydrogen Denken',
     chatStrategyMatch: 'Gewichtsabgleich',
 
     replyGuideTitle: 'Wie das Modell Denkt und Antwortet',
@@ -2560,6 +2748,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     replyGuideStep5DescUnique: 'Erkennt schwache Antworten als Wissenslücken und stärkt Kontextslots ohne Wortwiederholung.',
     replyGuideStep5TitleRepeat: (r) => `Multisinn-Verfeinerung (${r}× Varianten)`,
     replyGuideStep5DescRepeat: (r) => `Wählt die passende Kontextvariante unter ${r} Kopien für maximale Genauigkeit.`,
+    replyGuideGemini4Title: 'Gemini 4 Hydrogen Antwortmethode',
+    replyGuideGemini4Desc: '5-Schritte-Pipeline: Kontextzerlegung, Aufmerksamkeits-Routing, Mehrfach-Evidenzsynthese (bis zu 3 Quellen), Anti-Halluzinations-Prüfung und strukturierte Ausgabe.',
     replyGuideFooterTip: 'Tipp: Stellen Sie eine Frage exakt wie im Training und ändern Sie nur ein Wort.',
 
     trainTitle: 'Trainingsstudio (Nur Gewichte)',
@@ -2570,6 +2760,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     trainSearchPlaceholder: 'Trainingsbeispiele nach Begriffen durchsuchen...',
     trainInsertAll: (c) => `Alle Beispiele einfügen (${c.toLocaleString('en-US')})`,
     trainInsertPack: (c) => `Projektpaket einfügen (${c.toLocaleString('en-US')})`,
+    trainInsertGemini4Pack: (c) => `Gemini 4 Hydrogen Paket (${c.toLocaleString('en-US')})`,
     trainField: 'Kategorie',
     trainFromLine: 'Ab Zeile',
     trainCount: 'Anzahl',
@@ -2740,6 +2931,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '3. RLHF (Belohnung & Strafe)',
       dpo: '4. DPO (Direkte Präferenz)',
       online: '5. Online-Lernen (Live)',
+      gemini4_hydrogen: '6. Gemini 4 Hydrogen Curriculum',
     },
     trainingMethodStages: {
       self_supervised: 'Fundament (99% der Gewichte)',
@@ -2747,6 +2939,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: 'Bewertung 10/10 vs 0/10',
       dpo: 'Moderne Ausrichtung',
       online: 'Laufende Live-Anpassung',
+      gemini4_hydrogen: '3-Phasen-Curriculum + Kontrast',
     },
     trainingMethodWeightEffects: {
       self_supervised: 'Baut Gewichte von Grund auf',
@@ -2754,6 +2947,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: 'Belohnt korrekte Gewichte',
       dpo: 'Bevorzugt bessere Gewichte direkt',
       online: 'Aktualisiert Gewichte laufend',
+      gemini4_hydrogen: 'Geschütztes Pretraining + SFT + Margin',
     },
     trainingMethodDescs: {
       self_supervised: {
@@ -2785,6 +2979,12 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
         example: '„Ich bin in Ibb“ stärkt sofort (Ich <-> Ibb).',
         pros: 'Wächst kontinuierlich mit.',
         cons: 'Vorsicht vor falschen Nutzereingaben.',
+      },
+      gemini4_hydrogen: {
+        rule: 'Kombiniert 3 Phasen pro Zeile: geschützte Basis (2.8x), SFT-Antwortausrichtung und kontrastiven Fehlerabstand.',
+        example: 'Frage | Antwort [| Ablehnung] -> bewahrt Kernwissen und strukturiert Logik.',
+        pros: 'Maximale Stabilität und Schutz vor Halluzinationen ohne Vergessen.',
+        cons: 'Ideal mit klaren F/A-Paaren oder Kontrastbeispielen.',
       },
     },
     trainingMethodSummaryTitle: '5-Stufen-Matrix (50.000-Slot-Bauplan)',
@@ -2826,6 +3026,24 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '7. cache/kv_cache.bin öffnen',
       '8. Bereit für Antworten',
     ],
+    warehouseTabStandard: 'Projekt-50000.zip',
+    warehouseTabGemini4: 'Gemini 4 Hydrogen Speicher',
+    warehouseGemini4Title: 'Gemini 4 Hydrogen Trainingsspeicher (Shards + Replay-Puffer + Paare)',
+    warehouseGemini4Subtitle: 'Erweitert den Sparse-Speicher um strukturierte JSONL-Curriculum-Shards, Replay-Warteschlange und Alignment-Paare.',
+    warehouseShardsLabel: 'Curriculum-Shards',
+    warehouseReplayLabel: 'Replay-Puffer',
+    warehouseAlignPairsLabel: 'Alignment-Paare',
+    warehouseExportGemini4Btn: 'gemini4-hydrogen-warehouse.zip exportieren',
+    warehouseLoadReplayBtn: 'Replay-Batch ins Studio laden',
+    warehouseGemini4BootTitle: 'Gemini 4 Hydrogen Speicherstruktur:',
+    warehouseGemini4BootSteps: [
+      '1. /training/curriculum_shards.jsonl (Sortierte Lerneinheiten)',
+      '2. /training/preference_pairs.jsonl (SFT + DPO Paare)',
+      '3. /training/replay_buffer.json (Wissenslücken & schwache Gewichte)',
+      '4. /training/checkpoint_manifest.json (Erdungs- & Statusbericht)',
+      '5. Gebündelt mit /weights/weights_sparse.npz + /vector + /graph + /rag',
+    ],
+    warehouseGemini4Desc: 'Strukturiert Trainingsdaten in JSONL-Shards und Replay-Puffer, um Wissenslücken gezielt ohne Vergessen nachzutrainieren.',
   },
 
   ja: {
@@ -2896,6 +3114,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     gemini4DecodingGreedy: 'コード・厳密論理 (Greedy)',
     gemini4DecodingContrastive: '長文・重複抑止 (Contrastive)',
     gemini4PipelineLabel: '3. 学習・適応パイプライン',
+    gemini4PipelineCurriculum: '3段階水素カリキュラム学習 (Gemini 4 Hydrogen #6)',
     gemini4PipelineDual: 'デュアル：自己教師あり #1 + ライブオンライン #5',
     gemini4PipelineSft: '構造化ステップ SFT (#2)',
     gemini4PipelineDpo: 'DPO選好 + オンライン学習 (#4 + #5)',
@@ -2942,6 +3161,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
 
     chatTitle: 'ニューラル対話と推論',
     chatSubtitle: '重みと遷移チェーンからトークン単位で回答を生成',
+    chatModeGemini4: 'Gemini 4 Hydrogen 方式（構造化推論）',
     chatModeAdaptive: '適応型ハイブリッド生成',
     chatModeGreedy: '最高確率（貪欲法）',
     chatModeSample: '自由探索サンプリング',
@@ -2958,6 +3178,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     chatStrategyNeural: 'ニューラル自由生成',
     chatStrategyEvolved: '進化型ハイブリッド推論',
     chatStrategySelfAware: 'リアルタイム自己認識',
+    chatStrategyGemini4: 'Gemini 4 Hydrogen 推論',
     chatStrategyMatch: '重み完全一致',
 
     replyGuideTitle: 'モデルの思考と回答メカニズム',
@@ -2974,6 +3195,8 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     replyGuideStep5DescUnique: '低確信度の質問を学習ギャップとして検出し、反復を厳格に抑制しながらスロットを強化。',
     replyGuideStep5TitleRepeat: (r) => `多義語の文脈分離（${r}倍バリアント）`,
     replyGuideStep5DescRepeat: (r) => `${r} 個の候補コピーから文脈に最も合致するバリアントを選択し、高い精度を実現。`,
+    replyGuideGemini4Title: 'Gemini 4 Hydrogen 応答メソッド（構造化推論）',
+    replyGuideGemini4Desc: '文脈・意図分解、アテンションルーティング、最大3つの重み付き根拠統合、厳格なハルシネーション監査、構造化出力の5段階パイプラインを実行します。',
     replyGuideFooterTip: '実験ヒント：トレーニング時と同一の構文で質問し、1語だけ変更してスコアの変化を観察してください。',
 
     trainTitle: 'トレーニングスタジオ（重みのみ）',
@@ -2984,6 +3207,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
     trainSearchPlaceholder: 'キーワードまたはフレーズでサンプルを検索...',
     trainInsertAll: (c) => `全サンプルを挿入 (${c.toLocaleString('en-US')})`,
     trainInsertPack: (c) => `プロジェクト設計パックを挿入 (${c.toLocaleString('en-US')})`,
+    trainInsertGemini4Pack: (c) => `Gemini 4 Hydrogen パック (${c.toLocaleString('en-US')})`,
     trainField: '分野',
     trainFromLine: '開始行',
     trainCount: '件数',
@@ -3154,6 +3378,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '3. RLHF (報酬と罰)',
       dpo: '4. DPO (直接選好最適化)',
       online: '5. オンライン継続学習',
+      gemini4_hydrogen: '6. Gemini 4 Hydrogen カリキュラム',
     },
     trainingMethodStages: {
       self_supervised: '基礎構築（重みの99%）',
@@ -3161,6 +3386,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '報酬評価 10/10 vs 0/10',
       dpo: '最新アライメント',
       online: 'リアルタイム逐次更新',
+      gemini4_hydrogen: '3段階カリキュラム + 対照学習',
     },
     trainingMethodWeightEffects: {
       self_supervised: 'ゼロから重みを構築',
@@ -3168,6 +3394,7 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       rlhf: '正しい重みに報酬',
       dpo: '良い重みを直接優先',
       online: '常に重みを最新化',
+      gemini4_hydrogen: '保護型自己教師 + SFT + 対照マージン',
     },
     trainingMethodDescs: {
       self_supervised: {
@@ -3199,6 +3426,12 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
         example: '「イッブにいる」と入力すると (私 <-> イッブ) を自動強化。',
         pros: '会話を通じて常に進化。',
         cons: '誤情報の入力には注意が必要。',
+      },
+      gemini4_hydrogen: {
+        rule: '1行ごとに高保護の自己教師あり基礎(2.8x)、SFT回答整列、誤答への対照マージンを統合実行します。',
+        example: '質問 | 回答 [| 非採用] -> 既存記憶を保ちつつ推論構造と精度を高めます。',
+        pros: '忘却を抑えつつ最高の安定性とハルシネーション耐性を実現。',
+        cons: 'Q&Aペアや対照サンプルがある場合に最も効果的です。',
       },
     },
     trainingMethodSummaryTitle: '5手法の重み更新まとめ（50,000スロット）',
@@ -3240,5 +3473,23 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '7. cache/kv_cache.bin を開く',
       '8. 推論・回答の準備完了',
     ],
+    warehouseTabStandard: 'Project-50000.zip',
+    warehouseTabGemini4: 'Gemini 4 Hydrogen 学習倉庫',
+    warehouseGemini4Title: 'Gemini 4 Hydrogen 学習倉庫（カリキュラム断片 + リプレイバッファ + 選好ペア）',
+    warehouseGemini4Subtitle: '疎重み倉庫の上に構造化JSONLカリキュラム、弱点リプレイキュー、整合チェックポイントを統合します。',
+    warehouseShardsLabel: 'カリキュラム断片 (JSONL)',
+    warehouseReplayLabel: 'リプレイバッファ',
+    warehouseAlignPairsLabel: '整列・選好ペア数',
+    warehouseExportGemini4Btn: 'gemini4-hydrogen-warehouse.zip を出力',
+    warehouseLoadReplayBtn: 'リプレイバッチを学習スタジオへ読込',
+    warehouseGemini4BootTitle: 'Gemini 4 Hydrogen 倉庫構成：',
+    warehouseGemini4BootSteps: [
+      '1. /training/curriculum_shards.jsonl（難易度順ユニット）',
+      '2. /training/preference_pairs.jsonl（SFT + DPO ペア）',
+      '3. /training/replay_buffer.json（学習ギャップ・低重み再学習）',
+      '4. /training/checkpoint_manifest.json（厳格グラウンディング検証）',
+      '5. /weights/weights_sparse.npz + /vector + /graph + /rag と統合',
+    ],
+    warehouseGemini4Desc: '学習データをJSONL断片とリプレイキューに整理し、既存の重みを壊さずに弱点を再学習できます。',
   },
 };

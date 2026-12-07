@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Send, Trash2, ChevronDown, ChevronUp, Sliders, Sparkles, ThumbsUp, ThumbsDown, Scale, Zap } from 'lucide-react';
+import { Atom, Send, Trash2, ChevronDown, ChevronUp, Sliders, Sparkles, ThumbsUp, ThumbsDown, Scale, Zap } from 'lucide-react';
 import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import type {
   DecodingMethod,
@@ -81,6 +81,8 @@ export function ChatPanel({
         return t.chatStrategyEvolved;
       case 'self_awareness':
         return t.chatStrategySelfAware;
+      case 'gemini4_reasoning':
+        return t.chatStrategyGemini4;
       case 'trained_match':
         return t.chatStrategyMatch;
       default:
@@ -143,6 +145,24 @@ export function ChatPanel({
               {t.onlineLearningToggleLabel}: {onlineLearningEnabled ? 'ON' : 'OFF'}
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() =>
+              onGenerationModeChange(
+                generationMode === 'gemini4_hydrogen'
+                  ? 'adaptive'
+                  : 'gemini4_hydrogen'
+              )
+            }
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              generationMode === 'gemini4_hydrogen'
+                ? 'border-violet-400/70 bg-violet-500/20 text-violet-100'
+                : 'border-slate-700 bg-[#070B14] text-slate-300 hover:border-violet-500/40 hover:text-violet-200'
+            }`}
+          >
+            <Atom className="h-3.5 w-3.5 text-violet-300" aria-hidden="true" />
+            <span>Gemini 4 Hydrogen</span>
+          </button>
           <select
             aria-label={t.chatStrategy}
             value={generationMode}
@@ -151,6 +171,7 @@ export function ChatPanel({
             }
             className="rounded-lg border border-slate-700 bg-[#070B14] px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-500/60 focus:outline-none cursor-pointer"
           >
+            <option value="gemini4_hydrogen">{t.chatModeGemini4}</option>
             <option value="adaptive">{t.chatModeAdaptive}</option>
             <option value="generative">{t.chatModeSample}</option>
             <option value="weight_only">{t.chatModeGreedy}</option>
@@ -358,7 +379,15 @@ export function ChatPanel({
                         {sLabel && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-sky-400">{sLabel}</span>
+                            <span
+                              className={
+                                msg.replyStrategy === 'gemini4_reasoning'
+                                  ? 'font-medium text-violet-300'
+                                  : 'text-sky-400'
+                              }
+                            >
+                              {sLabel}
+                            </span>
                           </>
                         )}
                         {msg.decodingMethod && (
@@ -393,7 +422,7 @@ export function ChatPanel({
                       </div>
                     )}
 
-                    <p className="text-slate-100">{msg.text}</p>
+                    <p className="whitespace-pre-line text-slate-100">{msg.text}</p>
 
                     {/* Interactive RLHF (#3) & DPO (#4) Alignment Bar */}
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2 text-[11px]">

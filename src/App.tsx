@@ -41,6 +41,7 @@ import type {
   ReplyStrategy,
   TrainingMethod,
   TrainingProgress,
+  WarehouseFormatId,
   WordRepetitionMode,
 } from './types/model';
 import { DICTIONARIES, type AppLanguage } from './types/i18n';
@@ -730,10 +731,18 @@ export default function App() {
     appendLog('تم مسح ذاكرة المحادثة.', 'info');
   };
 
-  const handleExportZip = async () => {
+  const handleExportZip = async (
+    warehouseFormat: WarehouseFormatId = 'standard'
+  ) => {
     if (isExporting) return;
     setIsExporting(true);
-    appendLog('جارٍ تجهيز حزمة النموذج والأوزان للتصدير...', 'info');
+    const isGemini4 = warehouseFormat === 'gemini4_hydrogen';
+    appendLog(
+      isGemini4
+        ? 'جارٍ تجهيز مخزن تدريب Gemini 4 Hydrogen (curriculum_shards + replay_buffer + weights_sparse)...'
+        : 'جارٍ تجهيز حزمة النموذج والأوزان للتصدير...',
+      'info'
+    );
     try {
       const simplifiedMemory = messages.map((m) => ({
         role: m.role,
@@ -741,15 +750,23 @@ export default function App() {
       }));
       const blob = await engineRef.current.exportZipBlob(
         persona,
-        simplifiedMemory
+        simplifiedMemory,
+        warehouseFormat
       );
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'مشروع-50000.zip';
+      link.download = isGemini4
+        ? 'gemini4-hydrogen-warehouse.zip'
+        : 'مشروع-50000.zip';
       link.click();
       URL.revokeObjectURL(url);
-      appendLog('تم تصدير مخزن المشروع المتكامل بنجاح (مشروع-50000.zip · weights_sparse.npz + vectors.npy + graph CSV + RAG + cache).', 'success');
+      appendLog(
+        isGemini4
+          ? 'تم تصدير مخزن Gemini 4 Hydrogen للتدريب بنجاح (gemini4-hydrogen-warehouse.zip · /training/* + /weights/* + /vector/* + /graph/*).'
+          : 'تم تصدير مخزن المشروع المتكامل بنجاح (مشروع-50000.zip · weights_sparse.npz + vectors.npy + graph CSV + RAG + cache).',
+        'success'
+      );
     } catch {
       appendLog('تعذر تصدير ملف النموذج.', 'error');
     } finally {
@@ -866,10 +883,32 @@ export default function App() {
     appendLog(`تم إدراج فجوة التعلم «${clean}» في حقل التدريب لتعليمها.`, 'info');
   };
 
+  const handleStageWarehouseReplay = () => {
+    if (progress.active) return;
+    const replaySamples = engineRef.current.getGemini4ReplaySamples(25);
+    if (replaySamples.length === 0) {
+      appendLog(
+        'مخزن الإعادة فارغ حالياً — درّب دفعة من النصوص أو استورد مشروعاً لتعبئة شرائح المناهج ودفعات الإعادة.',
+        'warn'
+      );
+      return;
+    }
+    setTrainText(replaySamples.join('\n'));
+    handleTrainingMethodChange('gemini4_hydrogen');
+    appendLog(
+      `تم تجهيز ${replaySamples.length} عينة من مخزن Gemini 4 Hydrogen (Replay Buffer + فجوات التعلم) وتفعيل طريقة التدريب المنهجية #6.`,
+      'success'
+    );
+    document.getElementById('training-studio')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  };
+
   return (
     <div id="top" className="min-h-screen bg-[#0B111E] text-slate-100" dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <TopBar
-        onExportZip={handleExportZip}
+        onExportZip={() => handleExportZip('standard')}
         isExporting={isExporting}
         lang={lang}
         onLanguageChange={setLang}
@@ -988,6 +1027,7 @@ export default function App() {
               snapshot={snapshot}
               lang={lang}
               activeDecodingMethod={decodingOptions.method}
+              activeGenerationMode={generationMode}
             />
           </div>
         </div>
@@ -1041,6 +1081,7 @@ export default function App() {
           onImportFile={handleImportFile}
           onResetAll={handleResetAll}
           onClearLogs={() => setLogs([])}
+          onLoadWarehouseReplay={handleStageWarehouseReplay}
         />
       </main>
 

@@ -1,5 +1,6 @@
 import { COMPREHENSION_SAMPLES } from './samples/comprehension';
 import { CONVERSATION_SAMPLES } from './samples/conversation';
+import { GEMINI4_HYDROGEN_SAMPLES } from './samples/gemini4Hydrogen';
 import { GENERAL_SAMPLES } from './samples/general';
 import { LANGUAGE_SAMPLES } from './samples/language';
 import { SCIENCES_SAMPLES } from './samples/sciences';
@@ -44,6 +45,7 @@ import { TECHNOLOGY_SAMPLES } from './samples/technology';
 export type SampleCategoryId =
   | 'all'
   | 'specialized_all'
+  | 'gemini4_hydrogen'
   | 'software_project_pack'
   | 'software_design'
   | 'pro_reply'
@@ -88,6 +90,7 @@ export interface SampleCategory {
 }
 
 export const SPECIALIZED_TRAINING_SAMPLES: string[] = [
+  ...GEMINI4_HYDROGEN_SAMPLES,
   ...SOFTWARE_DESIGN_SAMPLES,
   ...PRO_REPLY_SAMPLES,
   ...TS_TSX_SAMPLES,
@@ -141,6 +144,8 @@ export const SOFTWARE_PROJECT_PACK_SAMPLES: string[] = [
   ...AI_CORE_SAMPLES,
 ];
 
+export const GEMINI4_HYDROGEN_PACK_SAMPLES: string[] = GEMINI4_HYDROGEN_SAMPLES;
+
 export const SAMPLE_CATEGORIES: SampleCategory[] = [
   {
     id: 'all',
@@ -153,6 +158,12 @@ export const SAMPLE_CATEGORIES: SampleCategory[] = [
     label: 'المجموعة المتخصصة الشاملة (كلها)',
     description: `${SPECIALIZED_TRAINING_SAMPLES.length.toLocaleString('en-US')} نص متخصص في تصميم المشاريع البرمجية والرد الاحترافي وTSX والقصص والتحليل والعلوم`,
     items: SPECIALIZED_TRAINING_SAMPLES,
+  },
+  {
+    id: 'gemini4_hydrogen',
+    label: 'حزمة قالب Gemini 4 Hydrogen (منهجي + منع الهلوسة)',
+    description: `${GEMINI4_HYDROGEN_PACK_SAMPLES.length.toLocaleString('en-US')} عينة مصممة لتدريب Gemini 4 Hydrogen: تفكير متسلسل + تحقق صارم + أزواج تباين لمنع الهلوسة`,
+    items: GEMINI4_HYDROGEN_PACK_SAMPLES,
   },
   {
     id: 'software_project_pack',

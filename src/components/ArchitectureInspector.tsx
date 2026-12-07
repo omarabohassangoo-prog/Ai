@@ -1,18 +1,24 @@
 import { useRef, useState } from 'react';
-import { Download, Upload, RotateCcw, HardDrive } from 'lucide-react';
+import { Atom, Download, Upload, RotateCcw, HardDrive, Play } from 'lucide-react';
 import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import { formatBytesCompact } from '../engine/likeMeEngine';
-import type { LearnedExample, LogEntry, ModelSnapshot } from '../types/model';
+import type {
+  LearnedExample,
+  LogEntry,
+  ModelSnapshot,
+  WarehouseFormatId,
+} from '../types/model';
 
 interface ArchitectureInspectorProps {
   snapshot: ModelSnapshot;
   examples: LearnedExample[];
   logs: LogEntry[];
   lang: AppLanguage;
-  onExportZip: () => void;
+  onExportZip: (format?: WarehouseFormatId) => void;
   onImportFile: (file: File) => void;
   onResetAll: () => void;
   onClearLogs: () => void;
+  onLoadWarehouseReplay?: () => void;
 }
 
 export function ArchitectureInspector({
@@ -24,9 +30,11 @@ export function ArchitectureInspector({
   onImportFile,
   onResetAll,
   onClearLogs,
+  onLoadWarehouseReplay,
 }: ArchitectureInspectorProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<'arch' | 'examples' | 'warehouse'>('arch');
+  const [warehouseMode, setWarehouseMode] = useState<WarehouseFormatId>('gemini4_hydrogen');
   const [confirmReset, setConfirmReset] = useState(false);
 
   const t = DICTIONARIES[lang] || DICTIONARIES.ar;
@@ -212,57 +220,87 @@ export function ArchitectureInspector({
             </div>
           ) : (
             <div className="space-y-3 text-xs">
-              <div>
-                <div className="font-semibold text-emerald-300">
-                  {t.warehouseTitle}
-                </div>
-                <p className="mt-0.5 text-[11px] text-slate-400">
-                  {t.warehouseSubtitle}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
-                  <div className="text-[10px] text-slate-400">{t.warehouseStoredWeights}</div>
-                  <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-400 tabular-nums">
-                    {snapshot.warehouseStats.storedSparseWeights.toLocaleString('en-US')}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
-                  <div className="text-[10px] text-slate-400">{t.warehousePrunedWeak}</div>
-                  <div className="mt-0.5 font-mono text-sm font-semibold text-amber-300 tabular-nums">
-                    {snapshot.warehouseStats.prunedWeakWeights.toLocaleString('en-US')}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
-                  <div className="text-[10px] text-slate-400">
-                    {t.warehouseSparseSize} / {t.warehouseDenseSize}
-                  </div>
-                  <div className="mt-0.5 font-mono text-xs font-semibold text-sky-300 tabular-nums">
-                    {formatBytesCompact(snapshot.warehouseStats.estimatedSparseBytes)} /{' '}
-                    {formatBytesCompact(snapshot.warehouseStats.estimatedDenseBytes)}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
-                  <div className="text-[10px] text-slate-400">{t.warehouseGraphEdges}</div>
-                  <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 tabular-nums">
-                    {snapshot.warehouseStats.graphNodesCount.toLocaleString('en-US')} /{' '}
-                    {snapshot.warehouseStats.graphEdgesCount.toLocaleString('en-US')}
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
-                  <div className="text-[10px] text-slate-400">{t.warehouseRagDocs}</div>
-                  <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 tabular-nums">
-                    {snapshot.warehouseStats.ragDocsCount} docs · {snapshot.examplesCount} units
-                  </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#070B14] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setWarehouseMode('standard')}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                      warehouseMode === 'standard'
+                        ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/40'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {t.warehouseTabStandard}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWarehouseMode('gemini4_hydrogen')}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                      warehouseMode === 'gemini4_hydrogen'
+                        ? 'bg-violet-500/20 text-violet-100 border border-violet-400/50'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    <Atom className="h-3 w-3 text-violet-300" aria-hidden="true" />
+                    <span>{t.warehouseTabGemini4}</span>
+                  </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                <pre
-                  dir="ltr"
-                  className="overflow-x-auto rounded-lg border border-slate-800 bg-[#070B14] p-2.5 font-mono text-[10px] leading-relaxed text-slate-300"
-                >{`مشروع-50000.zip
+              {warehouseMode === 'standard' ? (
+                <>
+                  <div>
+                    <div className="font-semibold text-emerald-300">
+                      {t.warehouseTitle}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {t.warehouseSubtitle}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">{t.warehouseStoredWeights}</div>
+                      <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-400 tabular-nums">
+                        {snapshot.warehouseStats.storedSparseWeights.toLocaleString('en-US')}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">{t.warehousePrunedWeak}</div>
+                      <div className="mt-0.5 font-mono text-sm font-semibold text-amber-300 tabular-nums">
+                        {snapshot.warehouseStats.prunedWeakWeights.toLocaleString('en-US')}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">
+                        {t.warehouseSparseSize} / {t.warehouseDenseSize}
+                      </div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold text-sky-300 tabular-nums">
+                        {formatBytesCompact(snapshot.warehouseStats.estimatedSparseBytes)} /{' '}
+                        {formatBytesCompact(snapshot.warehouseStats.estimatedDenseBytes)}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">{t.warehouseGraphEdges}</div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 tabular-nums">
+                        {snapshot.warehouseStats.graphNodesCount.toLocaleString('en-US')} /{' '}
+                        {snapshot.warehouseStats.graphEdgesCount.toLocaleString('en-US')}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">{t.warehouseRagDocs}</div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 tabular-nums">
+                        {snapshot.warehouseStats.ragDocsCount} docs · {snapshot.examplesCount} units
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <pre
+                      dir="ltr"
+                      className="overflow-x-auto rounded-lg border border-slate-800 bg-[#070B14] p-2.5 font-mono text-[10px] leading-relaxed text-slate-300"
+                    >{`مشروع-50000.zip
 ├── config.json · vocab.json (${snapshot.vocabCount})
 ├── /weights/weights_sparse.npz + weights_meta.json
 ├── /vector/vectors.npy (${snapshot.vocabCount}×${snapshot.dim}) + vector_index.faiss
@@ -270,22 +308,130 @@ export function ArchitectureInspector({
 ├── /rag/docs/* + rag_index.json
 ├── /cache/kv_cache.bin + memory.json
 └── README.md`}</pre>
-                <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5 space-y-1">
-                  <div className="text-[11px] font-semibold text-sky-300">
-                    {t.warehouseBootTitle}
+                    <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5 space-y-1">
+                      <div className="text-[11px] font-semibold text-sky-300">
+                        {t.warehouseBootTitle}
+                      </div>
+                      <ul className="space-y-0.5 text-[10px] text-slate-400">
+                        {t.warehouseBootSteps.map((step, i) => (
+                          <li key={i}>{step}</li>
+                        ))}
+                      </ul>
+                    </div>
                   </div>
-                  <ul className="space-y-0.5 text-[10px] text-slate-400">
-                    {t.warehouseBootSteps.map((step, i) => (
-                      <li key={i}>{step}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
 
-              <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-slate-300">
-                <strong className="text-emerald-300">{t.warehouseWhySparseTitle}: </strong>
-                {t.warehouseWhySparseDesc}
-              </div>
+                  <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-[11px] text-slate-300">
+                    <strong className="text-emerald-300">{t.warehouseWhySparseTitle}: </strong>
+                    {t.warehouseWhySparseDesc}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <div className="flex items-center gap-1.5 font-semibold text-violet-200">
+                      <Atom className="h-3.5 w-3.5 text-violet-300" aria-hidden="true" />
+                      <span>{t.warehouseGemini4Title}</span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      {t.warehouseGemini4Subtitle}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    <div className="rounded-lg border border-violet-500/30 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">{t.warehouseShardsLabel}</div>
+                      <div className="mt-0.5 font-mono text-sm font-semibold text-violet-300 tabular-nums">
+                        {snapshot.warehouseStats.curriculumShardsCount.toLocaleString('en-US')}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-violet-500/30 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">{t.warehouseReplayLabel}</div>
+                      <div className="mt-0.5 font-mono text-sm font-semibold text-amber-300 tabular-nums">
+                        {snapshot.warehouseStats.replayBufferCount.toLocaleString('en-US')}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-violet-500/30 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">{t.warehouseAlignPairsLabel}</div>
+                      <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-400 tabular-nums">
+                        {snapshot.warehouseStats.alignmentPairsCount.toLocaleString('en-US')}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">{t.warehouseStoredWeights}</div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold text-emerald-300 tabular-nums">
+                        {snapshot.warehouseStats.storedSparseWeights.toLocaleString('en-US')}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">
+                        {t.warehouseSparseSize} / {t.warehouseDenseSize}
+                      </div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold text-sky-300 tabular-nums">
+                        {formatBytesCompact(snapshot.warehouseStats.estimatedSparseBytes)} /{' '}
+                        {formatBytesCompact(snapshot.warehouseStats.estimatedDenseBytes)}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5">
+                      <div className="text-[10px] text-slate-400">{t.warehouseGraphEdges}</div>
+                      <div className="mt-0.5 font-mono text-xs font-semibold text-slate-200 tabular-nums">
+                        {snapshot.warehouseStats.graphNodesCount.toLocaleString('en-US')} /{' '}
+                        {snapshot.warehouseStats.graphEdgesCount.toLocaleString('en-US')}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <pre
+                      dir="ltr"
+                      className="overflow-x-auto rounded-lg border border-violet-500/30 bg-[#070B14] p-2.5 font-mono text-[10px] leading-relaxed text-violet-100/90"
+                    >{`gemini4-hydrogen-warehouse.zip
+├── config.json · vocab.json (${snapshot.vocabCount})
+├── /training/
+│   ├── curriculum_shards.jsonl (${snapshot.warehouseStats.curriculumShardsCount})
+│   ├── preference_pairs.jsonl (${snapshot.warehouseStats.alignmentPairsCount})
+│   ├── replay_buffer.json (${snapshot.warehouseStats.replayBufferCount})
+│   └── checkpoint_manifest.json
+├── /weights/weights_sparse.npz + weights_meta.json
+├── /vector/ · /graph/ · /rag/ · /cache/`}</pre>
+                    <div className="rounded-lg border border-slate-800 bg-[#070B14] p-2.5 space-y-1">
+                      <div className="text-[11px] font-semibold text-violet-300">
+                        {t.warehouseGemini4BootTitle}
+                      </div>
+                      <ul className="space-y-0.5 text-[10px] text-slate-400">
+                        {t.warehouseGemini4BootSteps.map((step, i) => (
+                          <li key={i}>{step}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onExportZip('gemini4_hydrogen')}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-violet-500 transition-colors cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t.warehouseExportGemini4Btn}</span>
+                    </button>
+
+                    {onLoadWarehouseReplay && (
+                      <button
+                        type="button"
+                        onClick={onLoadWarehouseReplay}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-violet-400/50 bg-violet-500/15 px-3 py-1.5 text-[11px] font-semibold text-violet-100 hover:bg-violet-500/25 transition-colors cursor-pointer"
+                      >
+                        <Play className="h-3.5 w-3.5 text-violet-300" aria-hidden="true" />
+                        <span>{t.warehouseLoadReplayBtn}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-violet-500/25 bg-violet-500/5 px-3 py-2 text-[11px] text-slate-300">
+                    {t.warehouseGemini4Desc}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -294,11 +440,17 @@ export function ArchitectureInspector({
         <div className="border-t border-slate-800 px-5 py-4 bg-[#0E1626] rounded-b-xl flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={onExportZip}
+            onClick={() =>
+              onExportZip(activeTab === 'warehouse' ? warehouseMode : 'standard')
+            }
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{t.inspectorExportZip}</span>
+            <span>
+              {activeTab === 'warehouse' && warehouseMode === 'gemini4_hydrogen'
+                ? t.warehouseExportGemini4Btn
+                : t.inspectorExportZip}
+            </span>
           </button>
 
           <button

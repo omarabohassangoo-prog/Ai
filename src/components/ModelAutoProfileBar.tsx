@@ -448,6 +448,7 @@ export function ModelAutoProfileBar({
                 <div className="space-y-1.5">
                   {(
                     [
+                      { id: 'gemini4_curriculum', label: t.gemini4PipelineCurriculum },
                       { id: 'dual_self_online', label: t.gemini4PipelineDual },
                       { id: 'sft_structured', label: t.gemini4PipelineSft },
                       { id: 'dpo_aligned', label: t.gemini4PipelineDpo },

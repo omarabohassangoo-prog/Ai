@@ -5,6 +5,7 @@ import { MetricsOverview } from './components/MetricsOverview';
 import { NeuralNetworkCanvas } from './components/NeuralNetworkCanvas';
 import { ReplyGuidePanel } from './components/ReplyGuidePanel';
 import { SelfEvolutionPanel } from './components/SelfEvolutionPanel';
+import { ModelCognitiveReport } from './components/ModelCognitiveReport';
 import { TopBar } from './components/TopBar';
 import { TrainingGuidePanel } from './components/TrainingGuidePanel';
 import { TrainingStudio } from './components/TrainingStudio';
@@ -874,6 +875,12 @@ export default function App() {
     void handleSendChat('من أنت؟ عرفني بنفسك وبخاناتك وتطورك');
   };
 
+  const handleAskFullReport = () => {
+    void handleSendChat(
+      'اعطني تقريرك الكامل: قدراتك ومهاراتك ومستوى الأنا والوعي والإدراك والتفكير والتحليل والاستدلال والاستنباط'
+    );
+  };
+
   const handleStageGapToTrain = (gapText: string) => {
     const clean = gapText.replace(/[؟?]+$/g, '').trim();
     const promptLine = `${clean}؟ `;
@@ -996,6 +1003,13 @@ export default function App() {
           onAskSelf={handleAskSelf}
           onStageGapToTrain={handleStageGapToTrain}
           lang={lang}
+        />
+
+        {/* Complete Model Cognitive Levels, Capabilities & Skills Report */}
+        <ModelCognitiveReport
+          snapshot={snapshot}
+          lang={lang}
+          onAskFullReport={handleAskFullReport}
         />
 
         {/* Row 1: Chat & Thinking + Reply Method Explanation */}

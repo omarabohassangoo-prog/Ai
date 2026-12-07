@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import type {
   ArchitectureScaleAssessment,
   AutoSlotUpdateSample,
+  CognitiveMetricItem,
   DecodingMethod,
   DecodingOptions,
   ExportedModelJson,
@@ -12,6 +13,10 @@ import type {
   LearnedExample,
   ModelAutoProfile,
   ModelAutoProfileId,
+  ModelCapabilityItem,
+  ModelCognitiveReport,
+  ModelSkillId,
+  ModelSkillItem,
   ModelSnapshot,
   NetworkArchitectureConfig,
   NetworkTelemetry,
@@ -1038,6 +1043,19 @@ export function isSelfAwarenessQuery(query: string): boolean {
     'وش تعلمت',
     'حالتك',
     'تقييمك لنفسك',
+    'تقرير',
+    'الانا',
+    'الأنا',
+    'الوعي',
+    'الادراك',
+    'الإدراك',
+    'التفكير',
+    'التحليل',
+    'الاستدلال',
+    'الاستنباط',
+    'report',
+    'capabilities',
+    'skills',
   ];
   return markers.some(
     (m) => query.includes(m) || q.includes(normalizeArabicToken(m))
@@ -1438,6 +1456,309 @@ export class LikeMeEngine {
     return count;
   }
 
+  public getCognitiveReport(weakExamplesCount?: number): ModelCognitiveReport {
+    const isEmpty = this.vocab.length === 0 && this.layers.length === 0;
+    const clampPct = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
+
+    let weakCount = weakExamplesCount ?? 0;
+    if (weakExamplesCount === undefined && !isEmpty) {
+      for (const ex of this.examples) {
+        let transSum = 0;
+        const edges = Math.max(1, ex.aWords.length - 1);
+        for (let i = 0; i < ex.aWords.length - 1; i++) {
+          transSum += this.trans[ex.aWords[i]]?.[ex.aWords[i + 1]] ?? 0;
+        }
+        if (ex.weight <= 1 || transSum / edges <= 1) {
+          weakCount += 1;
+        }
+      }
+    }
+
+    const uniqueCount = this.getUniqueBaseWordsCount();
+    const repeatCount = this.getRepeatedVariantsCount();
+    const transCount = this.getTransitionsCount();
+    const activeSlots = this.getActiveWordSlotsCount();
+    const warehouseStats = this.getWarehouseStats();
+
+    let strongTransEdges = 0;
+    for (const prev of Object.keys(this.trans)) {
+      const nextMap = this.trans[prev];
+      for (const nxt of Object.keys(nextMap)) {
+        if ((nextMap[nxt] ?? 0) >= 2) strongTransEdges += 1;
+      }
+    }
+
+    let qaCount = 0;
+    let totalExWeight = 0;
+    for (const ex of this.examples) {
+      totalExWeight += ex.weight;
+      if (ex.qWords.length > 0 && ex.aWords.length > 0) qaCount += 1;
+    }
+    const qaRatio = this.examples.length > 0 ? qaCount / this.examples.length : 0;
+    const avgExWeight =
+      this.examples.length > 0 ? totalExWeight / this.examples.length : 0;
+
+    const lastLoss =
+      this.lossHistory.length > 0
+        ? this.lossHistory[this.lossHistory.length - 1]
+        : 3;
+    const firstLoss =
+      this.lossHistory.length > 0 ? this.lossHistory[0] : lastLoss;
+    const lossDropRatio =
+      firstLoss > 0 ? Math.max(0, Math.min(1, (firstLoss - lastLoss) / Math.max(0.5, firstLoss))) : 0;
+
+    const vocabMaturity = Math.min(1, Math.sqrt(Math.max(0, uniqueCount)) / 26);
+    const exampleMaturity = Math.min(1, Math.sqrt(this.examples.length) / 14);
+    const trainMaturity = Math.min(1, Math.sqrt(this.totalTrain) / 22);
+    const slotDensity = Math.min(1, Math.log10(Math.max(10, this.slots)) / 6);
+    const alignBonus = Math.min(
+      1,
+      (this.rlhfFeedbackCount + this.dpoPairsCount * 1.5) / 15
+    );
+    const methodBonus =
+      this.trainingMethod === 'gemini4_hydrogen'
+        ? 16
+        : this.trainingMethod === 'dpo' || this.trainingMethod === 'supervised'
+          ? 12
+          : 6;
+
+    const metrics: CognitiveMetricItem[] = isEmpty
+      ? [
+          { id: 'ego', score: 0, driverSummary: '0 vocab / 0 cycles' },
+          { id: 'consciousness', score: 0, driverSummary: `Ctx ${this.contextLength}` },
+          { id: 'perception', score: 0, driverSummary: `Dim ${this.dim} · ${this.subwordBuckets} roots` },
+          { id: 'thinking', score: 0, driverSummary: `${this.layersCount}L × ${this.numHeads}H` },
+          { id: 'analysis', score: 0, driverSummary: '0 Q→A pairs' },
+          { id: 'reasoning', score: 0, driverSummary: this.trainingMethod },
+          { id: 'deduction', score: 0, driverSummary: '0 strong links' },
+          { id: 'selfCorrection', score: 0, driverSummary: this.strictGroundingEnabled ? 'Strict ON' : 'Standard' },
+        ]
+      : [
+          {
+            id: 'ego',
+            score: clampPct(
+              18 +
+                vocabMaturity * 26 +
+                Math.min(1, this.evolutionCycles / 5) * 26 +
+                slotDensity * 18 +
+                (this.autoEvolveEnabled ? 12 : 0)
+            ),
+            driverSummary: `${uniqueCount} words · ${this.evolutionCycles} cycles · ${this.slots.toLocaleString('en-US')} slots`,
+          },
+          {
+            id: 'consciousness',
+            score: clampPct(
+              15 +
+                Math.min(1, this.contextLength / 256) * 35 +
+                (this.wordRepetitionMode === 'allow_repeat'
+                  ? Math.min(1, this.maxRepeatsPerWord / 20) * 25
+                  : 10) +
+                (this.onlineLearningEnabled ? 15 : 0) +
+                trainMaturity * 10
+            ),
+            driverSummary: `Ctx ${this.contextLength} · ${repeatCount} variants · ${this.onlineLearningEnabled ? 'Live ON' : 'Live OFF'}`,
+          },
+          {
+            id: 'perception',
+            score: clampPct(
+              14 +
+                Math.min(1, this.dim / 256) * 30 +
+                Math.min(1, this.subwordBuckets / 4096) * 20 +
+                Math.min(1, transCount / Math.max(10, this.vocab.length * 3)) * 22 +
+                vocabMaturity * 14
+            ),
+            driverSummary: `Dim ${this.dim} · ${this.subwordBuckets} roots · ${transCount} edges`,
+          },
+          {
+            id: 'thinking',
+            score: clampPct(
+              12 +
+                Math.min(1, this.layersCount / 16) * 30 +
+                Math.min(1, this.numHeads / 16) * 18 +
+                lossDropRatio * 22 +
+                trainMaturity * 18
+            ),
+            driverSummary: `${this.layersCount}L × ${this.numHeads}H · Loss ${lastLoss.toFixed(2)}`,
+          },
+          {
+            id: 'analysis',
+            score: clampPct(
+              12 +
+                qaRatio * 28 +
+                exampleMaturity * 24 +
+                Math.min(1, this.numHeads / 8) * 18 +
+                Math.min(1, strongTransEdges / Math.max(5, this.examples.length)) * 18
+            ),
+            driverSummary: `${qaCount}/${this.examples.length} Q→A · ${strongTransEdges} strong paths`,
+          },
+          {
+            id: 'reasoning',
+            score: clampPct(
+              10 +
+                exampleMaturity * 24 +
+                Math.min(1, avgExWeight / 4) * 20 +
+                alignBonus * 20 +
+                methodBonus +
+                Math.min(1, this.layersCount / 12) * 10
+            ),
+            driverSummary: `${this.trainingMethod} · RLHF/DPO ${this.rlhfFeedbackCount + this.dpoPairsCount}`,
+          },
+          {
+            id: 'deduction',
+            score: clampPct(
+              10 +
+                Math.min(1, strongTransEdges / Math.max(8, this.vocab.length)) * 26 +
+                Math.min(1, this.hiddenDim / 768) * 22 +
+                Math.min(1, this.contextLength / 256) * 20 +
+                lossDropRatio * 22
+            ),
+            driverSummary: `MLP ${this.hiddenDim} · ${strongTransEdges} chains`,
+          },
+          {
+            id: 'selfCorrection',
+            score: clampPct(
+              14 +
+                (this.strictGroundingEnabled ? 24 : 8) +
+                Math.min(1, this.evolutionCycles / 4) * 20 +
+                (1 - Math.min(1, weakCount / Math.max(1, this.examples.length))) * 22 +
+                Math.min(1, this.dpoPairsCount / 10) * 20
+            ),
+            driverSummary: `${this.strictGroundingEnabled ? 'Strict Grounding' : 'Standard'} · ${this.learningGaps.length} gaps`,
+          },
+        ];
+
+    const overallIndex = isEmpty
+      ? 0
+      : clampPct(metrics.reduce((acc, m) => acc + m.score, 0) / metrics.length);
+
+    let cognitiveTier: ModelCognitiveReport['cognitiveTier'] = 'dormant';
+    if (!isEmpty) {
+      if (overallIndex >= 82) cognitiveTier = 'frontier';
+      else if (overallIndex >= 65) cognitiveTier = 'advanced';
+      else if (overallIndex >= 45) cognitiveTier = 'operational';
+      else cognitiveTier = 'awakening';
+    }
+
+    const capabilities: ModelCapabilityItem[] = [
+      {
+        id: 'transformer_backprop',
+        active: !isEmpty && this.layers.length > 0,
+        metricValue: `${this.layersCount}L × ${this.numHeads}H · ${this.dim}×${this.hiddenDim}`,
+      },
+      {
+        id: 'polysemy_slots',
+        active: this.wordRepetitionMode === 'allow_repeat',
+        metricValue:
+          this.wordRepetitionMode === 'allow_repeat'
+            ? `${this.maxRepeatsPerWord}×/word (${repeatCount})`
+            : `1× (${activeSlots.toLocaleString('en-US')} slots)`,
+      },
+      {
+        id: 'multi_decoding',
+        active: !isEmpty,
+        metricValue: '6 Decoders + Gemini 4',
+      },
+      {
+        id: 'curriculum_training',
+        active: this.trainingMethod === 'gemini4_hydrogen' || this.totalTrain > 0,
+        metricValue: this.trainingMethod,
+      },
+      {
+        id: 'strict_grounding',
+        active: this.strictGroundingEnabled,
+        metricValue: this.strictGroundingEnabled ? 'Anti-Hallucination ON' : 'Standard',
+      },
+      {
+        id: 'sparse_warehouse',
+        active: warehouseStats.storedSparseWeights > 0,
+        metricValue: `${warehouseStats.storedSparseWeights.toLocaleString('en-US')} sparse · ${warehouseStats.curriculumShardsCount} shards`,
+      },
+      {
+        id: 'self_evolution',
+        active: this.autoEvolveEnabled,
+        metricValue: `${this.evolutionCycles} cycles · ${this.learningGaps.length} gaps`,
+      },
+      {
+        id: 'bilingual_context',
+        active: this.contextLength >= 64,
+        metricValue: `Ctx ${this.contextLength} · ${this.subwordBuckets} roots`,
+      },
+    ];
+
+    const skillDefs: Array<{ id: ModelSkillId; keywords: string[] }> = [
+      {
+        id: 'reasoning_analysis',
+        keywords: ['استدلال', 'استنباط', 'تحليل', 'تفكير', 'سبب', 'نتيجة', 'منطق', 'فرضية', 'دليل', 'قرائن', 'reasoning', 'analysis', 'cause'],
+      },
+      {
+        id: 'software_engineering',
+        keywords: ['كود', 'برمجة', 'تطبيق', 'مكون', 'قاعدة', 'بيانات', 'typescript', 'react', 'api', 'sql', 'tsx', 'debug', 'index', 'latency', 'معمارية'],
+      },
+      {
+        id: 'anti_hallucination',
+        keywords: ['هلوسة', 'تخمين', 'موثق', 'صدق', 'اعرف', 'تحقق', 'حقيقة', 'مغلوط', 'grounding', 'hallucination', 'evidence', 'verified'],
+      },
+      {
+        id: 'science_causality',
+        keywords: ['فيزياء', 'كيمياء', 'طاقة', 'هيدروجين', 'حرارة', 'جغرافيا', 'صنعاء', 'اب', 'pm2.5', 'سرطان', 'تلوث', 'انتباه', 'متناثر'],
+      },
+      {
+        id: 'math_logic',
+        keywords: ['رياضيات', 'معادلة', 'احتمال', 'متجه', 'حساب', 'نسبة', 'مصفوفة', 'رقم', 'وحدة', 'تقدير', 'math', 'vector'],
+      },
+      {
+        id: 'dialogue_expression',
+        keywords: ['محادثة', 'رد', 'احترافي', 'اسلوب', 'ملخص', 'قصة', 'شعر', 'وعي', 'انا', 'حزن', 'سؤال', 'شكر', 'توضيح'],
+      },
+    ];
+
+    const skills: ModelSkillItem[] = skillDefs.map((def) => {
+      const normKeys = def.keywords.map((k) => normalizeArabicToken(k.toLowerCase()));
+      let matched = 0;
+      let weightSum = 0;
+      for (const ex of this.examples) {
+        const joined = normalizeArabicToken(`${ex.qText} ${ex.aText}`.toLowerCase());
+        if (normKeys.some((kw) => joined.includes(kw))) {
+          matched += 1;
+          weightSum += ex.weight;
+        }
+      }
+      const avgW = matched > 0 ? Number((weightSum / matched).toFixed(2)) : 0;
+      const score =
+        matched === 0
+          ? 0
+          : clampPct(20 + Math.min(55, Math.sqrt(matched) * 18) + Math.min(25, avgW * 8));
+      return {
+        id: def.id,
+        score,
+        matchedExamples: matched,
+        avgWeight: avgW,
+      };
+    });
+
+    const sortedMetrics = [...metrics].sort((a, b) => b.score - a.score);
+    const topM = sortedMetrics.slice(0, 2).map((m) => `${m.id} (${m.score}%)`).join(', ');
+    const lowM = sortedMetrics[sortedMetrics.length - 1];
+    const strengthsSummary = isEmpty
+      ? 'النموذج في وضع التهيئة المبدئي — درّبه بأول دفعة لتفعيل المستويات المعرفية.'
+      : `أعلى مؤشراته الحالية: ${topM} · إجمالي المؤشر المعرفي ${overallIndex}% عبر ${this.examples.length} وحدة معرفة.`;
+    const limitsSummary = isEmpty
+      ? 'لا توجد بيانات أو أوزان مدربة بعد.'
+      : this.learningGaps.length > 0
+        ? `مرصود ${this.learningGaps.length} فجوات تعلم و${weakCount} أمثلة ضعيفة الوزن؛ أدنى محور (${lowM.id}: ${lowM.score}%) يتحسن بتدريب أمثلة موجهة.`
+        : `أدنى محور نسبي (${lowM.id}: ${lowM.score}%) — يمكن رفعه بزيادة أمثلة التباين أو جولات التعلم الذاتي.`;
+
+    return {
+      overallIndex,
+      cognitiveTier,
+      metrics,
+      capabilities,
+      skills,
+      strengthsSummary,
+      limitsSummary,
+    };
+  }
+
   public getSelfReport(): SelfEvolutionReport {
     const isEmpty = this.vocab.length === 0 && this.layers.length === 0;
     if (isEmpty) {
@@ -1452,6 +1773,7 @@ export class LikeMeEngine {
         lastSelfAction: this.lastSelfAction,
         selfIdentitySummary:
           'النموذج فارغ حالياً (0 كلمة، 0 وزن) — يبدأ التعرّف الذاتي وتطوير مهارات الرد والتدريب فور تعليمه أول نص.',
+        cognitiveReport: this.getCognitiveReport(0),
       };
     }
 
@@ -1528,6 +1850,7 @@ export class LikeMeEngine {
       learningGaps: [...this.learningGaps],
       lastSelfAction: this.lastSelfAction,
       selfIdentitySummary,
+      cognitiveReport: this.getCognitiveReport(weakExamplesCount),
     };
   }
 
@@ -4039,17 +4362,21 @@ export class LikeMeEngine {
         ? this.lossHistory[this.lossHistory.length - 1].toFixed(3)
         : '—';
 
-    let text = `${report.selfIdentitySummary} مستوى نضج الرد الحالي: ${profile.tierLabel} (مدى ${profile.maxNewTokens} كلمة و${profile.historyTurns} رسائل سياق). أقوى مفرداتي حالياً: ${topWordsStr}. أتممت ${report.evolutionCycles} دورة تطوير ذاتي ومعدل الخسارة الحالي ${lastLoss}.`;
+    const mMap = new Map(report.cognitiveReport.metrics.map((m) => [m.id, m.score]));
+    let text = `${report.selfIdentitySummary}
+• التقرير المعرفي الشامل (${report.cognitiveReport.overallIndex}%):
+  - مستوى الأنا: ${mMap.get('ego') ?? 0}% | الوعي: ${mMap.get('consciousness') ?? 0}% | الإدراك: ${mMap.get('perception') ?? 0}% | التفكير: ${mMap.get('thinking') ?? 0}%
+  - مستوى التحليل: ${mMap.get('analysis') ?? 0}% | الاستدلال: ${mMap.get('reasoning') ?? 0}% | الاستنباط: ${mMap.get('deduction') ?? 0}% | المراجعة الذاتية: ${mMap.get('selfCorrection') ?? 0}%
+• نضج الرد: ${profile.tierLabel} (مدى ${profile.maxNewTokens} كلمة و${profile.historyTurns} رسائل سياق) · Loss ${lastLoss} · أقوى المفردات: ${topWordsStr}.`;
 
     if (query.includes('كيف') || query.includes('ترد') || query.includes('تتدرب')) {
       const policyText =
         this.wordRepetitionMode === 'unique'
           ? 'ولا أكرر الكلمة في القاموس بل أحدد خانات وزنها تلقائياً مع حفظ الأوزان السابقة'
           : `وأسمح بتكرار حتى ${this.maxRepeatsPerWord} نسخ سياقية لكل كلمة لتمييز معانيها بدقة عند الرد`;
-      text +=
-        ` أتدرب بالانتشار الخلفي الكامل عبر ${this.layersCount} طبقات × ${this.numHeads} رؤوس (بُعد ${this.dim}×${this.hiddenDim}) مع AdamW وRMSNorm، ${policyText}، ويتطور عمق ردي تلقائياً كلما زادت أبعاد الشبكة أو خانات الوزن.`;
+      text += `\n• آلية التدريب والرد: أنتشر خلفياً عبر ${this.layersCount} طبقات × ${this.numHeads} رؤوس (${this.dim}×${this.hiddenDim}) مع AdamW، ${policyText}.`;
     } else if (report.learningGaps.length > 0) {
-      text += ` لدي حالياً ${report.learningGaps.length} فجوات تعلم مرصودة أعمل على تقويتها.`;
+      text += `\n• الفجوات المرصودة: ${report.learningGaps.length} فجوات تعلم قيد التقوية التلقائية.`;
     }
 
     return {

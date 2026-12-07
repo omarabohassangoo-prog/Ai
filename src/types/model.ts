@@ -179,6 +179,63 @@ export interface TopWeightedWord {
   activeSlots: number;
 }
 
+export type CognitiveMetricId =
+  | 'ego'
+  | 'consciousness'
+  | 'perception'
+  | 'thinking'
+  | 'analysis'
+  | 'reasoning'
+  | 'deduction'
+  | 'selfCorrection';
+
+export interface CognitiveMetricItem {
+  id: CognitiveMetricId;
+  score: number;
+  driverSummary: string;
+}
+
+export type ModelCapabilityId =
+  | 'transformer_backprop'
+  | 'polysemy_slots'
+  | 'multi_decoding'
+  | 'curriculum_training'
+  | 'strict_grounding'
+  | 'sparse_warehouse'
+  | 'self_evolution'
+  | 'bilingual_context';
+
+export interface ModelCapabilityItem {
+  id: ModelCapabilityId;
+  active: boolean;
+  metricValue: string;
+}
+
+export type ModelSkillId =
+  | 'reasoning_analysis'
+  | 'software_engineering'
+  | 'anti_hallucination'
+  | 'science_causality'
+  | 'math_logic'
+  | 'dialogue_expression';
+
+export interface ModelSkillItem {
+  id: ModelSkillId;
+  score: number;
+  matchedExamples: number;
+  avgWeight: number;
+}
+
+export interface ModelCognitiveReport {
+  overallIndex: number;
+  cognitiveTier: 'dormant' | 'awakening' | 'operational' | 'advanced' | 'frontier';
+  metrics: CognitiveMetricItem[];
+  capabilities: ModelCapabilityItem[];
+  skills: ModelSkillItem[];
+  strengthsSummary: string;
+  limitsSummary: string;
+}
+
 export interface SelfEvolutionReport {
   selfRecognized: boolean;
   autoEvolveEnabled: boolean;
@@ -189,6 +246,7 @@ export interface SelfEvolutionReport {
   learningGaps: string[];
   lastSelfAction: string;
   selfIdentitySummary: string;
+  cognitiveReport: ModelCognitiveReport;
 }
 
 export interface ModelSnapshot {

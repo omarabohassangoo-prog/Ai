@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { BrainCircuit, Sparkles, RefreshCw, MessageSquare } from 'lucide-react';
 import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import type { ModelSnapshot } from '../types/model';
@@ -11,7 +12,7 @@ interface SelfEvolutionPanelProps {
   lang: AppLanguage;
 }
 
-export function SelfEvolutionPanel({
+export const SelfEvolutionPanel = memo(function SelfEvolutionPanel({
   snapshot,
   onToggleAutoEvolve,
   onRunEvolutionCycle,
@@ -205,4 +206,4 @@ export function SelfEvolutionPanel({
       </div>
     </section>
   );
-}
+});

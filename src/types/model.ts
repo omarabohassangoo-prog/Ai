@@ -226,12 +226,24 @@ export interface ModelSkillItem {
   avgWeight: number;
 }
 
+export interface LearnedLanguageItem {
+  code: string;
+  name: string;
+  nativeName: string;
+  wordCount: number;
+  proficiency: number;
+}
+
 export interface ModelCognitiveReport {
   overallIndex: number;
   cognitiveTier: 'dormant' | 'awakening' | 'operational' | 'advanced' | 'frontier';
   metrics: CognitiveMetricItem[];
   capabilities: ModelCapabilityItem[];
   skills: ModelSkillItem[];
+  learnedLanguages: LearnedLanguageItem[];
+  languageDialogueLevel: number;
+  translationLevel: number;
+  queryComprehensionLevel: number;
   strengthsSummary: string;
   limitsSummary: string;
 }
@@ -441,3 +453,58 @@ export interface NetworkTelemetry {
   topPredictions: TokenPrediction[];
   autoUpdatedSlots: AutoSlotUpdateSample[];
 }
+
+export interface DiskWarehouseFileEntry {
+  path: string;
+  sizeBytes: number;
+  updatedAt: string;
+}
+
+export interface TrainingDiskConfig {
+  slots: number;
+  rounds: number;
+  wordRepetitionMode: WordRepetitionMode;
+  maxRepeatsPerWord: number;
+  trainingMethod: TrainingMethod;
+  onlineLearningEnabled: boolean;
+  savedAt: string;
+}
+
+export interface AppWorkspaceSettings {
+  lang: string;
+  persona: string;
+  generationMode: GenerationMode;
+  decodingOptions: DecodingOptions;
+  architecture: NetworkArchitectureConfig;
+  autoEvolveEnabled: boolean;
+  strictGroundingEnabled: boolean;
+  slots: number;
+  rounds: number;
+  wordRepetitionMode: WordRepetitionMode;
+  maxRepeatsPerWord: number;
+  trainingMethod: TrainingMethod;
+  onlineLearningEnabled: boolean;
+  updatedAt: string;
+}
+
+export interface DiskWarehouseStatus {
+  diskAvailable: boolean;
+  exists: boolean;
+  folderPath: string;
+  warehouseFormat: WarehouseFormatId;
+  filesCount: number;
+  totalDiskBytes: number;
+  savedAt: string | null;
+  vocabCount: number;
+  examplesCount: number;
+  files: DiskWarehouseFileEntry[];
+  zipFolderPath: string;
+  zipFiles: DiskWarehouseFileEntry[];
+  trainingFolderPath: string;
+  trainingFiles: DiskWarehouseFileEntry[];
+  appStateFolderPath: string;
+  appStateFiles: DiskWarehouseFileEntry[];
+  reportsFolderPath: string;
+  reportsFiles: DiskWarehouseFileEntry[];
+}
+

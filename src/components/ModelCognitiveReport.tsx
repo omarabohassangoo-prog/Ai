@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   Activity,
   Brain,
@@ -7,7 +7,9 @@ import {
   Copy,
   Download,
   Eye,
+  FileCode,
   GitBranch,
+  Languages,
   MessageSquare,
   Scale,
   ShieldCheck,
@@ -17,11 +19,13 @@ import {
 } from 'lucide-react';
 import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import type { CognitiveMetricId, ModelCognitiveReport as CognitiveReportType, ModelSnapshot } from '../types/model';
+import { generateModelMarkdownBlueprint } from '../engine/likeMeEngine';
 
 interface ModelCognitiveReportProps {
   snapshot: ModelSnapshot;
   lang: AppLanguage;
   onAskFullReport: () => void;
+  onSaveReportFile?: (filename: string, content: string) => void;
 }
 
 const METRIC_META: Record<
@@ -114,14 +118,16 @@ const TIER_STYLES: Record<
   },
 };
 
-export function ModelCognitiveReport({
+export const ModelCognitiveReport = memo(function ModelCognitiveReport({
   snapshot,
   lang,
   onAskFullReport,
+  onSaveReportFile,
 }: ModelCognitiveReportProps) {
   const t = DICTIONARIES[lang] || DICTIONARIES.ar;
   const isRtl = lang === 'ar';
   const [copied, setCopied] = useState(false);
+  const [mdCopied, setMdCopied] = useState(false);
 
   const report = snapshot.selfReport.cognitiveReport;
   const tierStyle = TIER_STYLES[report.cognitiveTier];
@@ -130,7 +136,7 @@ export function ModelCognitiveReport({
     const lines: string[] = [
       t.reportSectionTitle,
       `${t.reportOverallIndexLabel}: ${report.overallIndex}% — ${t.reportTierLabels[report.cognitiveTier]}`,
-      `${t.inspectorDimensions}: ${snapshot.layersCount}L × ${snapshot.dim}D × ${snapshot.numHeads}H | ${t.inspectorVocab}: ${snapshot.vocabCount}`,
+      `${t.reportLanguageDialogue}: ${report.languageDialogueLevel}% | ${t.reportTranslationLevel}: ${report.translationLevel}% | ${t.reportQueryComprehension}: ${report.queryComprehensionLevel}%`,
       '',
       `=== ${t.reportCognitiveAxesTitle} ===`,
       ...report.metrics.map(
@@ -138,16 +144,9 @@ export function ModelCognitiveReport({
           `- ${t.reportMetricLabels[m.id].title}: ${m.score}% (${m.driverSummary})`
       ),
       '',
-      `=== ${t.reportCapabilitiesTitle} ===`,
-      ...report.capabilities.map(
-        (c) =>
-          `- ${t.reportCapabilityLabels[c.id].title} [${c.active ? t.reportCapActive : t.reportCapStandby}]: ${c.metricValue}`
-      ),
-      '',
-      `=== ${t.reportSkillsTitle} ===`,
-      ...report.skills.map(
-        (s) =>
-          `- ${t.reportSkillLabels[s.id]}: ${s.score}% (${t.reportMatchedUnits(s.matchedExamples, s.avgWeight)})`
+      `=== ${t.reportLanguagesTitle} ===`,
+      ...report.learnedLanguages.map(
+        (l) => `- ${l.nativeName}: ${l.proficiency}% (${l.wordCount} words)`
       ),
       '',
       `${t.reportStrengthsLabel}: ${report.strengthsSummary}`,
@@ -158,9 +157,17 @@ export function ModelCognitiveReport({
       await navigator.clipboard.writeText(lines.join('\n'));
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard blocked in restricted context — ignore silently
-    }
+    } catch {}
+  };
+
+  const handleCopyMarkdown = async () => {
+    const md = generateModelMarkdownBlueprint('gemini4_hydrogen');
+    onSaveReportFile?.('gemini4-hydrogen-blueprint.md', md);
+    try {
+      await navigator.clipboard.writeText(md);
+      setMdCopied(true);
+      window.setTimeout(() => setMdCopied(false), 2000);
+    } catch {}
   };
 
   const handleExportJson = () => {
@@ -177,21 +184,22 @@ export function ModelCognitiveReport({
         slotsPerWord: snapshot.perWordSlots,
         totalWeights: snapshot.totalWeights,
         totalTrainSteps: snapshot.totalTrain,
-        lastLoss: snapshot.lastLoss,
-        activeTrainingMethod: snapshot.activeTrainingMethod,
-        onlineLearningEnabled: snapshot.onlineLearningEnabled,
-        examplesCount: snapshot.examplesCount,
       },
       cognitiveReport: report,
     };
 
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: 'application/json',
-    });
+    const filename = `model-cognitive-report-${new Date().toISOString().slice(0, 10)}.json`;
+    const jsonText = JSON.stringify(payload, null, 2);
+    if (onSaveReportFile) {
+      onSaveReportFile(filename, jsonText);
+      return;
+    }
+
+    const blob = new Blob([jsonText], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `model-cognitive-report-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -203,7 +211,7 @@ export function ModelCognitiveReport({
       className="rounded-xl border border-slate-800 bg-[#111A2C]"
       dir={isRtl ? 'rtl' : 'ltr'}
     >
-      {/* Header & Overall Cognitive Index */}
+      {/* Header & Actions */}
       <div className="flex flex-col gap-4 border-b border-slate-800 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-start gap-2.5">
           <Activity
@@ -232,6 +240,19 @@ export function ModelCognitiveReport({
 
           <button
             type="button"
+            onClick={() => void handleCopyMarkdown()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-xs font-medium text-indigo-200 hover:bg-indigo-500/25 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            {mdCopied ? (
+              <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+            ) : (
+              <FileCode className="h-3.5 w-3.5 text-indigo-300" aria-hidden="true" />
+            )}
+            <span>{mdCopied ? t.reportMarkdownCopied : t.reportCopyMarkdownBtn}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => void handleCopyReport()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
           >
@@ -254,12 +275,12 @@ export function ModelCognitiveReport({
         </div>
       </div>
 
-      {/* Overall Cognitive Index Banner */}
+      {/* Overall Index Banner & Linguistic Telemetry */}
       <div className="border-b border-slate-800 bg-[#0C1322] px-5 py-3.5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-5 flex items-center gap-3">
             <div
-              className={`rounded-lg border px-3 py-1.5 text-center ${tierStyle.box}`}
+              className={`rounded-lg border px-3.5 py-2 text-center ${tierStyle.box}`}
             >
               <div className="text-[10px] text-slate-400">
                 {t.reportOverallIndexLabel}
@@ -275,18 +296,29 @@ export function ModelCognitiveReport({
                 {t.reportTierLabels[report.cognitiveTier]}
               </div>
               <div className="mt-0.5 text-[11px] font-mono text-slate-400 tabular-nums">
-                {snapshot.layersCount}L × {snapshot.dim}D × {snapshot.numHeads}H ·{' '}
-                {snapshot.vocabCount} vocab · {snapshot.examplesCount} Q&amp;A
+                {snapshot.layersCount}L × {snapshot.dim}D · {snapshot.vocabCount} vocab · {snapshot.examplesCount} Q&amp;A
               </div>
             </div>
           </div>
 
-          <div className="w-full sm:max-w-xs">
-            <div className="h-2 w-full overflow-hidden rounded bg-slate-800">
-              <div
-                className={`h-full transition-all duration-500 ${tierStyle.bar}`}
-                style={{ width: `${Math.max(2, report.overallIndex)}%` }}
-              />
+          <div className="lg:col-span-7 grid grid-cols-3 gap-2.5">
+            <div className="rounded-lg border border-slate-800 bg-[#080D18] p-2.5 text-center">
+              <div className="text-[10px] text-slate-400">{t.reportLanguageDialogue}</div>
+              <div className="mt-1 font-mono text-sm font-bold text-sky-300 tabular-nums">
+                {report.languageDialogueLevel}%
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-800 bg-[#080D18] p-2.5 text-center">
+              <div className="text-[10px] text-slate-400">{t.reportTranslationLevel}</div>
+              <div className="mt-1 font-mono text-sm font-bold text-emerald-300 tabular-nums">
+                {report.translationLevel}%
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-800 bg-[#080D18] p-2.5 text-center">
+              <div className="text-[10px] text-slate-400">{t.reportQueryComprehension}</div>
+              <div className="mt-1 font-mono text-sm font-bold text-violet-300 tabular-nums">
+                {report.queryComprehensionLevel}%
+              </div>
             </div>
           </div>
         </div>
@@ -350,7 +382,42 @@ export function ModelCognitiveReport({
           </div>
         </div>
 
-        {/* Section 2: Capabilities (Left/Start) & Domain Skills (Right/End) */}
+        {/* Section 2: Learned Languages & Dialogue Fluency */}
+        <div>
+          <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold text-slate-200">
+            <Languages className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+            <span>{t.reportLanguagesTitle}</span>
+          </h3>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {report.learnedLanguages.map((langItem) => (
+              <div
+                key={langItem.code}
+                className="rounded-lg border border-slate-800 bg-[#080D18] p-3.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-100">
+                    {langItem.nativeName}
+                  </span>
+                  <span className="font-mono text-xs font-bold text-sky-300 tabular-nums">
+                    {langItem.proficiency}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded bg-slate-800">
+                  <div
+                    className="h-full bg-sky-400 transition-all duration-500"
+                    style={{ width: `${Math.max(2, langItem.proficiency)}%` }}
+                  />
+                </div>
+                <div className="font-mono text-[11px] text-slate-400 tabular-nums">
+                  {langItem.wordCount} words · Code: {langItem.code}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Section 3: Capabilities & Domain Skills */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Capabilities */}
           <div className="lg:col-span-7">
@@ -430,7 +497,7 @@ export function ModelCognitiveReport({
           </div>
         </div>
 
-        {/* Section 3: Strengths & Limits Summary */}
+        {/* Section 4: Strengths & Limits Summary */}
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
           <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3.5">
             <div className="text-xs font-semibold text-emerald-300">
@@ -453,4 +520,4 @@ export function ModelCognitiveReport({
       </div>
     </section>
   );
-}
+});

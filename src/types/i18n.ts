@@ -263,6 +263,13 @@ export interface LanguageDictionary {
   reportCapabilityLabels: Record<ModelCapabilityId, { title: string; desc: string }>;
   reportSkillLabels: Record<ModelSkillId, string>;
   reportMatchedUnits: (count: number, avgWeight: number) => string;
+  reportLanguagesTitle: string;
+  reportLanguageDialogue: string;
+  reportTranslationLevel: string;
+  reportQueryComprehension: string;
+  reportMarkdownExportTitle: string;
+  reportCopyMarkdownBtn: string;
+  reportMarkdownCopied: string;
   selfEvoMetricsEvolved: string;
 
   // Architecture Inspector
@@ -379,6 +386,30 @@ export interface LanguageDictionary {
   warehouseGemini4BootTitle: string;
   warehouseGemini4BootSteps: string[];
   warehouseGemini4Desc: string;
+  warehouseDiskTitle: string;
+  warehouseDiskPathLabel: string;
+  warehouseDiskSynced: string;
+  warehouseDiskOffline: string;
+  warehouseDiskSaveNow: string;
+  warehouseDiskReload: string;
+  warehouseDiskClear: string;
+  warehouseDiskFilesTitle: string;
+  warehouseDiskPreviewEmpty: string;
+  warehouseDiskStatsSummary: (files: number, size: string) => string;
+  warehouseZipDiskTitle: string;
+  warehouseZipDiskSaveBtn: string;
+  warehouseZipDiskEmpty: string;
+  warehouseZipDiskLoadBtn: string;
+  warehouseZipDiskDownloadBtn: string;
+  warehouseTrainingDiskTitle: string;
+  warehouseTrainingDiskSaveBtn: string;
+  warehouseTrainingDiskClearBtn: string;
+  warehouseTrainingDiskEmpty: string;
+  warehouseAppStateDiskTitle: string;
+  warehouseAppStateDiskEmpty: string;
+  warehouseReportsDiskTitle: string;
+  warehouseReportsDiskEmpty: string;
+  warehouseReportsDiskClearBtn: string;
 }
 
 export const LANGUAGES: Record<AppLanguage, { name: string; native: string; dir: 'rtl' | 'ltr' }> = {
@@ -666,6 +697,13 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       dialogue_expression: 'المحادثة الاحترافية والتعبير',
     },
     reportMatchedUnits: (c, w) => `${c} عينة · متوسط وزن ${w}`,
+    reportLanguagesTitle: 'أصناف اللغات المكتسبة وطلاقة الحوار',
+    reportLanguageDialogue: 'مستوى اللغة والحوار',
+    reportTranslationLevel: 'مستوى الترجمة الفورية والتبادلية',
+    reportQueryComprehension: 'مستوى فهم وإدراك سؤال المستخدم',
+    reportMarkdownExportTitle: 'تصدير قالب النموذج كملف Markdown (.md)',
+    reportCopyMarkdownBtn: 'نسخ قالب النموذج (.md)',
+    reportMarkdownCopied: 'تم نسخ القالب (.md) ✓',
     selfEvoMetricsEvolved: 'دورات تطوّر ذاتية منجزة',
 
     inspectorTitle: 'حالة البنية والأمثلة المتعلمة',
@@ -889,6 +927,30 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '5. دمج مع /weights/weights_sparse.npz + /vector + /graph + /rag',
     ],
     warehouseGemini4Desc: 'يُنظّم المخزن بيانات التدريب في شرائح JSONL ويحتفظ بأمثلة الإعادة (Replay) لمعالجة فجوات التعلم دون نسيان الأوزان السابقة.',
+    warehouseDiskTitle: 'المخزن المحلي الفعلي على القرص (بجوار ملفات ts)',
+    warehouseDiskPathLabel: 'مسار المجلد المحلي',
+    warehouseDiskSynced: 'متزامن مع القرص',
+    warehouseDiskOffline: 'وضع استعراض ثابت (بدون خادم محلي)',
+    warehouseDiskSaveNow: 'حفظ في المجلد الآن',
+    warehouseDiskReload: 'إعادة تحميل من المجلد',
+    warehouseDiskClear: 'تفريغ المجلد',
+    warehouseDiskFilesTitle: 'الملفات المحفوظة داخل المجلد (انقر للمعاينة)',
+    warehouseDiskPreviewEmpty: 'اختر ملفاً من القائمة أعلاه لمعاينة محتواه الفعلي من المجلد.',
+    warehouseDiskStatsSummary: (files, size) => `${files} ملف · الحجم الفعلي ${size}`,
+    warehouseZipDiskTitle: 'مخزن ملفات ZIP داخل المشروع (src/warehouse-zips)',
+    warehouseZipDiskSaveBtn: 'حفظ حزمة ZIP في المجلد',
+    warehouseZipDiskEmpty: 'لا توجد ملفات ZIP محفوظة بعد — درّب النموذج أو اضغط حفظ ZIP لتخزينها داخل المجلد.',
+    warehouseZipDiskLoadBtn: 'استعادة',
+    warehouseZipDiskDownloadBtn: 'تنزيل',
+    warehouseTrainingDiskTitle: 'مجلد حفظ التدريب بجوار ts (src/training)',
+    warehouseTrainingDiskSaveBtn: 'حفظ التدريب الآن',
+    warehouseTrainingDiskClearBtn: 'تفريغ التدريب',
+    warehouseTrainingDiskEmpty: 'سيتم حفظ نصوص التدريب، الإعدادات، الجولات، وشرائح التعلم تلقائياً داخل src/training.',
+    warehouseAppStateDiskTitle: 'مجلد حالة التطبيق والمحادثات والسجلات (src/app-state)',
+    warehouseAppStateDiskEmpty: 'سيتم حفظ الإعدادات، اللغة، المحادثات، وسجل العمليات تلقائياً داخل src/app-state بدلاً من المتصفح.',
+    warehouseReportsDiskTitle: 'مجلد المخططات والتقارير (src/reports)',
+    warehouseReportsDiskEmpty: 'المخططات المصدرة (.json / .md) وتقارير القدرات تُحفظ داخل src/reports.',
+    warehouseReportsDiskClearBtn: 'تفريغ التقارير',
   },
 
   en: {
@@ -1165,6 +1227,13 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       dialogue_expression: 'Executive Dialogue & Expression',
     },
     reportMatchedUnits: (c, w) => `${c} units · avg wt ${w}`,
+    reportLanguagesTitle: 'Learned Languages & Dialogue Fluency',
+    reportLanguageDialogue: 'Language & Dialogue Level',
+    reportTranslationLevel: 'Translation & Transfer Level',
+    reportQueryComprehension: 'User Query Comprehension Level',
+    reportMarkdownExportTitle: 'Export Model Template as Markdown (.md)',
+    reportCopyMarkdownBtn: 'Copy Template (.md)',
+    reportMarkdownCopied: 'Template Copied (.md) ✓',
     selfEvoMetricsEvolved: 'Completed Evolution Cycles',
 
     inspectorTitle: 'Architecture Status & Learned Examples',
@@ -1388,6 +1457,30 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '5. Bundled with /weights/weights_sparse.npz + /vector + /graph + /rag',
     ],
     warehouseGemini4Desc: 'Organizes training memory into structured JSONL shards and replay buffers so weak spots are re-trained without overwriting core weights.',
+    warehouseDiskTitle: 'Local Disk Warehouse (Adjacent to .ts files)',
+    warehouseDiskPathLabel: 'Folder Path',
+    warehouseDiskSynced: 'Synced to Disk',
+    warehouseDiskOffline: 'Static Browser Mode',
+    warehouseDiskSaveNow: 'Save to Folder Now',
+    warehouseDiskReload: 'Reload from Folder',
+    warehouseDiskClear: 'Clear Folder',
+    warehouseDiskFilesTitle: 'Files Stored in Folder (Click to Preview)',
+    warehouseDiskPreviewEmpty: 'Select any file above to inspect its live contents on disk.',
+    warehouseDiskStatsSummary: (files, size) => `${files} files · ${size} on disk`,
+    warehouseZipDiskTitle: 'Project ZIP Warehouse Folder (src/warehouse-zips)',
+    warehouseZipDiskSaveBtn: 'Save ZIP to Folder',
+    warehouseZipDiskEmpty: 'No ZIP archives saved yet — train or click Save ZIP to store packages inside this project folder.',
+    warehouseZipDiskLoadBtn: 'Restore',
+    warehouseZipDiskDownloadBtn: 'Download',
+    warehouseTrainingDiskTitle: 'Training Folder Adjacent to .ts (src/training)',
+    warehouseTrainingDiskSaveBtn: 'Save Training Now',
+    warehouseTrainingDiskClearBtn: 'Clear Training',
+    warehouseTrainingDiskEmpty: 'Training corpus, rounds, settings, shards, and loss history auto-save directly inside src/training.',
+    warehouseAppStateDiskTitle: 'App State, Chats & Logs Folder (src/app-state)',
+    warehouseAppStateDiskEmpty: 'UI settings, language, full chat history, and logs auto-save directly inside src/app-state (never browser storage).',
+    warehouseReportsDiskTitle: 'Blueprints & Cognitive Reports Folder (src/reports)',
+    warehouseReportsDiskEmpty: 'Exported .json / .md blueprints and model cognitive reports are stored inside src/reports.',
+    warehouseReportsDiskClearBtn: 'Clear Reports',
   },
 
   es: {
@@ -1664,6 +1757,13 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       dialogue_expression: 'Diálogo Ejecutivo y Expresión',
     },
     reportMatchedUnits: (c, w) => `${c} unidades · peso ${w}`,
+    reportLanguagesTitle: 'Idiomas Aprendidos y Fluidez en Diálogo',
+    reportLanguageDialogue: 'Nivel de Lengua y Diálogo',
+    reportTranslationLevel: 'Nivel de Traducción y Transferencia',
+    reportQueryComprehension: 'Nivel de Comprensión de Preguntas',
+    reportMarkdownExportTitle: 'Exportar Plantilla como Markdown (.md)',
+    reportCopyMarkdownBtn: 'Copiar Plantilla (.md)',
+    reportMarkdownCopied: 'Plantilla Coplada (.md) ✓',
     selfEvoMetricsEvolved: 'Ciclos de Evolución Completados',
 
     inspectorTitle: 'Estado de la Arquitectura y Ejemplos Aprendidos',
@@ -1887,6 +1987,30 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '5. Integrado con /weights/weights_sparse.npz + /vector + /graph + /rag',
     ],
     warehouseGemini4Desc: 'Organiza el entrenamiento en fragmentos JSONL y cola de repetición para reforzar puntos débiles sin borrar pesos centrales.',
+    warehouseDiskTitle: 'Almacén en Disco Local (junto a archivos .ts)',
+    warehouseDiskPathLabel: 'Ruta de carpeta',
+    warehouseDiskSynced: 'Sincronizado en disco',
+    warehouseDiskOffline: 'Modo estático',
+    warehouseDiskSaveNow: 'Guardar ahora',
+    warehouseDiskReload: 'Recargar de carpeta',
+    warehouseDiskClear: 'Limpiar carpeta',
+    warehouseDiskFilesTitle: 'Archivos guardados (clic para ver)',
+    warehouseDiskPreviewEmpty: 'Selecciona un archivo para inspeccionar su contenido real en disco.',
+    warehouseDiskStatsSummary: (files, size) => `${files} archivos · ${size} en disco`,
+    warehouseZipDiskTitle: 'Carpeta de Almacén ZIP del Proyecto (src/warehouse-zips)',
+    warehouseZipDiskSaveBtn: 'Guardar ZIP en Carpeta',
+    warehouseZipDiskEmpty: 'Aún no hay archivos ZIP guardados en esta carpeta del proyecto.',
+    warehouseZipDiskLoadBtn: 'Restaurar',
+    warehouseZipDiskDownloadBtn: 'Descargar',
+    warehouseTrainingDiskTitle: 'Carpeta de Entrenamiento junto a .ts (src/training)',
+    warehouseTrainingDiskSaveBtn: 'Guardar Entrenamiento',
+    warehouseTrainingDiskClearBtn: 'Limpiar Carpeta',
+    warehouseTrainingDiskEmpty: 'El corpus, rondas, fragmentos e historial se guardan automáticamente en src/training.',
+    warehouseAppStateDiskTitle: 'Carpeta de Estado, Chats y Registros (src/app-state)',
+    warehouseAppStateDiskEmpty: 'La configuración, idioma, chats y registros se guardan en src/app-state, nunca en el navegador.',
+    warehouseReportsDiskTitle: 'Carpeta de Planos e Informes (src/reports)',
+    warehouseReportsDiskEmpty: 'Los planos (.json / .md) e informes exportados se guardan en src/reports.',
+    warehouseReportsDiskClearBtn: 'Limpiar Informes',
   },
 
   fr: {
@@ -2163,6 +2287,13 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       dialogue_expression: 'Dialogue Professionnel & Rédaction',
     },
     reportMatchedUnits: (c, w) => `${c} unités · poids moy. ${w}`,
+    reportLanguagesTitle: 'Langues Apprises et Fluodicité du Dialogue',
+    reportLanguageDialogue: 'Niveau de Langue et Dialogue',
+    reportTranslationLevel: 'Niveau de Traduction et Transfert',
+    reportQueryComprehension: 'Niveau de Compréhension des Requêtes',
+    reportMarkdownExportTitle: 'Exporter le Modèle en Markdown (.md)',
+    reportCopyMarkdownBtn: 'Copier le Modèle (.md)',
+    reportMarkdownCopied: 'Modèle Coplé (.md) ✓',
     selfEvoMetricsEvolved: 'Cycles d’Évolution Complétés',
 
     inspectorTitle: 'État de l’Architecture et Exemples Appris',
@@ -2386,6 +2517,30 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '5. Combiné à /weights/weights_sparse.npz + /vector + /graph + /rag',
     ],
     warehouseGemini4Desc: 'Structure la mémoire d’entraînement en shards JSONL et relecture ciblée pour corriger les lacunes sans effacer les acquis.',
+    warehouseDiskTitle: 'Entrepôt Disque Local (à côté des fichiers .ts)',
+    warehouseDiskPathLabel: 'Dossier local',
+    warehouseDiskSynced: 'Synchronisé sur disque',
+    warehouseDiskOffline: 'Mode statique',
+    warehouseDiskSaveNow: 'Enregistrer',
+    warehouseDiskReload: 'Recharger',
+    warehouseDiskClear: 'Vider le dossier',
+    warehouseDiskFilesTitle: 'Fichiers sur disque (cliquer pour voir)',
+    warehouseDiskPreviewEmpty: 'Sélectionnez un fichier pour afficher son contenu sur disque.',
+    warehouseDiskStatsSummary: (files, size) => `${files} fichiers · ${size}`,
+    warehouseZipDiskTitle: 'Dossier Entrepôt ZIP du Projet (src/warehouse-zips)',
+    warehouseZipDiskSaveBtn: 'Enregistrer ZIP',
+    warehouseZipDiskEmpty: 'Aucune archive ZIP enregistrée dans ce dossier pour le moment.',
+    warehouseZipDiskLoadBtn: 'Restaurer',
+    warehouseZipDiskDownloadBtn: 'Télécharger',
+    warehouseTrainingDiskTitle: 'Dossier d’Entraînement près des .ts (src/training)',
+    warehouseTrainingDiskSaveBtn: 'Enregistrer',
+    warehouseTrainingDiskClearBtn: 'Vider',
+    warehouseTrainingDiskEmpty: 'Le corpus, la configuration et l’historique sont enregistrés automatiquement dans src/training.',
+    warehouseAppStateDiskTitle: 'Dossier État, Discussions et Journaux (src/app-state)',
+    warehouseAppStateDiskEmpty: 'Paramètres, langue, discussions et journaux sont enregistrés dans src/app-state (hors navigateur).',
+    warehouseReportsDiskTitle: 'Dossier Plans & Rapports (src/reports)',
+    warehouseReportsDiskEmpty: 'Les plans (.json / .md) et rapports exportés sont stockés dans src/reports.',
+    warehouseReportsDiskClearBtn: 'Vider Rapports',
   },
 
   zh: {
@@ -2662,6 +2817,13 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       dialogue_expression: '专业对话与表达',
     },
     reportMatchedUnits: (c, w) => `${c} 样本 · 均重 ${w}`,
+    reportLanguagesTitle: '已学语言与对话流畅度',
+    reportLanguageDialogue: '语言与对话水平',
+    reportTranslationLevel: '翻译与转换水平',
+    reportQueryComprehension: '用户查询理解与推演水平',
+    reportMarkdownExportTitle: '导出模型模板为 Markdown (.md)',
+    reportCopyMarkdownBtn: '复制模板 (.md)',
+    reportMarkdownCopied: '模板已复制 (.md) ✓',
     selfEvoMetricsEvolved: '已完成进化周期',
 
     inspectorTitle: '架构规格状态与已学样本',
@@ -2885,6 +3047,30 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '5. 与 /weights/weights_sparse.npz + /vector + /graph + /rag 一体打包',
     ],
     warehouseGemini4Desc: '将训练记录整理为分片与回放队列，精准补强知识盲区而不破坏核心权重。',
+    warehouseDiskTitle: '本地磁盘仓库（位于 .ts 源码同级目录）',
+    warehouseDiskPathLabel: '文件夹路径',
+    warehouseDiskSynced: '已同步至磁盘',
+    warehouseDiskOffline: '静态浏览模式',
+    warehouseDiskSaveNow: '立即保存到文件夹',
+    warehouseDiskReload: '从文件夹重新加载',
+    warehouseDiskClear: '清空文件夹',
+    warehouseDiskFilesTitle: '目录内文件（点击预览内容）',
+    warehouseDiskPreviewEmpty: '点击上方任意文件即可查看磁盘上的实际内容。',
+    warehouseDiskStatsSummary: (files, size) => `${files} 个文件 · 占用 ${size}`,
+    warehouseZipDiskTitle: '项目 ZIP 仓库目录 (src/warehouse-zips)',
+    warehouseZipDiskSaveBtn: '保存 ZIP 到目录',
+    warehouseZipDiskEmpty: '目录内暂无 ZIP 压缩包 — 训练模型或点击保存 ZIP 即可存入项目文件夹。',
+    warehouseZipDiskLoadBtn: '加载恢复',
+    warehouseZipDiskDownloadBtn: '下载',
+    warehouseTrainingDiskTitle: '训练数据文件夹（位于 .ts 同级目录 src/training）',
+    warehouseTrainingDiskSaveBtn: '立即保存训练',
+    warehouseTrainingDiskClearBtn: '清空训练目录',
+    warehouseTrainingDiskEmpty: '训练语料、轮数配置、课程分片与损失历史将自动保存至 src/training。',
+    warehouseAppStateDiskTitle: '应用状态、对话与日志目录 (src/app-state)',
+    warehouseAppStateDiskEmpty: '设置、语言、完整对话记录与操作日志将自动保存在 src/app-state 目录，而非浏览器存储。',
+    warehouseReportsDiskTitle: '蓝图与认知报告目录 (src/reports)',
+    warehouseReportsDiskEmpty: '导出的 .json / .md 架构蓝图与能力报告均保存在 src/reports 中。',
+    warehouseReportsDiskClearBtn: '清空报告',
   },
 
   de: {
@@ -3161,6 +3347,13 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       dialogue_expression: 'Professioneller Dialog',
     },
     reportMatchedUnits: (c, w) => `${c} Einheiten · Ø ${w}`,
+    reportLanguagesTitle: 'Gelernte Sprachen & Dialogflüssigkeit',
+    reportLanguageDialogue: 'Sprach- & Dialogniveau',
+    reportTranslationLevel: 'Übersetzungs- & Transferniveau',
+    reportQueryComprehension: 'Frageverständnis & Analyse',
+    reportMarkdownExportTitle: 'Modellvorlage als Markdown (.md) exportieren',
+    reportCopyMarkdownBtn: 'Vorlage kopieren (.md)',
+    reportMarkdownCopied: 'Vorlage kopiert (.md) ✓',
     selfEvoMetricsEvolved: 'Abgeschlossene Evolutionszyklen',
 
     inspectorTitle: 'Architekturstatus & Gelernte Beispiele',
@@ -3384,6 +3577,30 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '5. Gebündelt mit /weights/weights_sparse.npz + /vector + /graph + /rag',
     ],
     warehouseGemini4Desc: 'Strukturiert Trainingsdaten in JSONL-Shards und Replay-Puffer, um Wissenslücken gezielt ohne Vergessen nachzutrainieren.',
+    warehouseDiskTitle: 'Lokales Festplatten-Warehouse (neben .ts-Dateien)',
+    warehouseDiskPathLabel: 'Ordnerpfad',
+    warehouseDiskSynced: 'Auf Festplatte gespeichert',
+    warehouseDiskOffline: 'Statischer Browser-Modus',
+    warehouseDiskSaveNow: 'Jetzt speichern',
+    warehouseDiskReload: 'Aus Ordner laden',
+    warehouseDiskClear: 'Ordner leeren',
+    warehouseDiskFilesTitle: 'Gespeicherte Dateien (Klick für Vorschau)',
+    warehouseDiskPreviewEmpty: 'Datei auswählen, um den tatsächlichen Inhalt auf der Festplatte zu prüfen.',
+    warehouseDiskStatsSummary: (files, size) => `${files} Dateien · ${size}`,
+    warehouseZipDiskTitle: 'Projekt-ZIP-Archivordner (src/warehouse-zips)',
+    warehouseZipDiskSaveBtn: 'ZIP in Ordner speichern',
+    warehouseZipDiskEmpty: 'Noch keine ZIP-Archive in diesem Projektordner gespeichert.',
+    warehouseZipDiskLoadBtn: 'Laden',
+    warehouseZipDiskDownloadBtn: 'Download',
+    warehouseTrainingDiskTitle: 'Trainingsordner neben .ts-Dateien (src/training)',
+    warehouseTrainingDiskSaveBtn: 'Training speichern',
+    warehouseTrainingDiskClearBtn: 'Ordner leeren',
+    warehouseTrainingDiskEmpty: 'Trainingskorpus, Runden, Shards und Verlustverlauf werden automatisch in src/training gespeichert.',
+    warehouseAppStateDiskTitle: 'App-Status-, Chat- & Protokollordner (src/app-state)',
+    warehouseAppStateDiskEmpty: 'Einstellungen, Sprache, Chats und Logs werden automatisch in src/app-state gespeichert (nicht im Browser).',
+    warehouseReportsDiskTitle: 'Blaupausen- & Berichtsordner (src/reports)',
+    warehouseReportsDiskEmpty: 'Exportierte .json / .md Blaupausen und Berichte werden in src/reports gespeichert.',
+    warehouseReportsDiskClearBtn: 'Berichte leeren',
   },
 
   ja: {
@@ -3660,6 +3877,13 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       dialogue_expression: 'プロ対話と表現力',
     },
     reportMatchedUnits: (c, w) => `${c} 件 · 平均重み ${w}`,
+    reportLanguagesTitle: '学習済み言語と対話流暢度',
+    reportLanguageDialogue: '言語・対話レベル',
+    reportTranslationLevel: '翻訳・変換レベル',
+    reportQueryComprehension: '質問理解・推論レベル',
+    reportMarkdownExportTitle: 'モデルテンプレートを Markdown (.md) でエクスポート',
+    reportCopyMarkdownBtn: 'テンプレートをコピー (.md)',
+    reportMarkdownCopied: 'テンプレートをコピーしました (.md) ✓',
     selfEvoMetricsEvolved: '完了した進化サイクル',
 
     inspectorTitle: 'アーキテクチャステータスと学習済みサンプル',
@@ -3883,5 +4107,29 @@ export const DICTIONARIES: Record<AppLanguage, LanguageDictionary> = {
       '5. /weights/weights_sparse.npz + /vector + /graph + /rag と統合',
     ],
     warehouseGemini4Desc: '学習データをJSONL断片とリプレイキューに整理し、既存の重みを壊さずに弱点を再学習できます。',
+    warehouseDiskTitle: 'ローカルディスク倉庫 (.tsファイル隣接フォルダ)',
+    warehouseDiskPathLabel: 'フォルダパス',
+    warehouseDiskSynced: 'ディスク同期済み',
+    warehouseDiskOffline: '静的ブラウザモード',
+    warehouseDiskSaveNow: '今すぐ保存',
+    warehouseDiskReload: 'フォルダから読込',
+    warehouseDiskClear: 'フォルダを空にする',
+    warehouseDiskFilesTitle: '保存済みファイル（クリックで内容表示）',
+    warehouseDiskPreviewEmpty: '上のファイルを選択するとディスク上の実内容を表示します。',
+    warehouseDiskStatsSummary: (files, size) => `${files} ファイル · ${size}`,
+    warehouseZipDiskTitle: 'プロジェクトZIP倉庫フォルダ (src/warehouse-zips)',
+    warehouseZipDiskSaveBtn: 'ZIPをフォルダに保存',
+    warehouseZipDiskEmpty: 'このフォルダにはまだZIPファイルがありません。',
+    warehouseZipDiskLoadBtn: '復元',
+    warehouseZipDiskDownloadBtn: '取得',
+    warehouseTrainingDiskTitle: '学習データフォルダ (.ts隣接 src/training)',
+    warehouseTrainingDiskSaveBtn: '学習を保存',
+    warehouseTrainingDiskClearBtn: 'フォルダを空にする',
+    warehouseTrainingDiskEmpty: '学習テキスト、設定、シャード、損失履歴は src/training に自動保存されます。',
+    warehouseAppStateDiskTitle: 'アプリ状態・会話・ログフォルダ (src/app-state)',
+    warehouseAppStateDiskEmpty: '設定、言語、会話履歴、操作ログはブラウザではなく src/app-state に自動保存されます。',
+    warehouseReportsDiskTitle: '設計図・認知レポートフォルダ (src/reports)',
+    warehouseReportsDiskEmpty: 'エクスポートされた .json / .md 設計図やレポートは src/reports に保存されます。',
+    warehouseReportsDiskClearBtn: 'レポート消去',
   },
 };

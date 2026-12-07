@@ -32,8 +32,8 @@ export type WorkerOutgoingMessage =
       currentRound: number;
       totalRounds: number;
       currentLoss: number;
-      snapshot: ModelSnapshot;
-      telemetry: NetworkTelemetry;
+      snapshot?: ModelSnapshot;
+      telemetry?: NetworkTelemetry;
     }
   | {
       type: 'complete';
@@ -47,6 +47,31 @@ export type WorkerOutgoingMessage =
       examples: LearnedExample[];
       telemetry: NetworkTelemetry;
     };
+
+function collectStateTransferables(state: SerializedEngineState): Transferable[] {
+  const seen = new Set<ArrayBuffer>();
+  const addBuf = (arr: Float32Array | number[]) => {
+    if (arr instanceof Float32Array && arr.buffer instanceof ArrayBuffer && !seen.has(arr.buffer)) {
+      seen.add(arr.buffer);
+    }
+  };
+  addBuf(state.W_emb);
+  addBuf(state.W_pos);
+  addBuf(state.W_head);
+  addBuf(state.lnFinal);
+  addBuf(state.W_subword);
+  for (const l of state.layers) {
+    addBuf(l.Wq);
+    addBuf(l.Wk);
+    addBuf(l.Wv);
+    addBuf(l.Wo);
+    addBuf(l.m1);
+    addBuf(l.m2);
+    addBuf(l.ln1);
+    addBuf(l.ln2);
+  }
+  return Array.from(seen);
+}
 
 let stopped = false;
 
@@ -70,81 +95,80 @@ self.onmessage = (event: MessageEvent<WorkerIncomingMessage>) => {
     let done = 0;
     let latestLoss = engine.lossHistory[engine.lossHistory.length - 1] ?? 0;
     let lastEmit = performance.now();
+    let lastSnapshotEmit = lastEmit;
 
-    const loop = () => {
-      const chunkStart = performance.now();
+    const stepNext = () => {
+      const sliceStart = performance.now();
+      while (done < total && !stopped) {
+        const roundIdx = Math.floor(done / msg.lines.length);
+        const lineIdx = done % msg.lines.length;
+        const nowBefore = performance.now();
+        const shouldRecordTelemetry =
+          done === total - 1 || nowBefore - lastEmit >= 120;
 
-      for (let r = 0; r < msg.rounds; r++) {
-        for (const line of msg.lines) {
-          if (stopped) break;
-          // If resuming/running synchronously in chunked slices, we iterate linearly via flat index instead
-          void r;
-          void line;
-          break;
+        latestLoss = engine.trainLineWithMethod(
+          msg.lines[lineIdx],
+          activeMethod,
+          shouldRecordTelemetry
+        );
+        done += 1;
+
+        const now = performance.now();
+        if (now - lastEmit >= 110 || done === total) {
+          lastEmit = now;
+          const includeHeavySnapshot =
+            done === total || now - lastSnapshotEmit >= 280;
+          if (includeHeavySnapshot) {
+            lastSnapshotEmit = now;
+          }
+          const out: WorkerOutgoingMessage = {
+            type: 'progress',
+            percent: Math.round((done / total) * 100),
+            done,
+            total,
+            currentRound: roundIdx + 1,
+            totalRounds: msg.rounds,
+            currentLoss: latestLoss,
+            snapshot: includeHeavySnapshot
+              ? engine.getSnapshot(msg.memoryCount)
+              : undefined,
+            telemetry: shouldRecordTelemetry ? engine.lastTelemetry : undefined,
+          };
+          self.postMessage(out);
         }
-        break;
+
+        // Yield control to Worker event loop every 24ms so 'stop' messages are processed immediately
+        if (now - sliceStart >= 24 && done < total) {
+          setTimeout(stepNext, 0);
+          return;
+        }
       }
 
-      // Linear iteration across rounds * lines so we can yield cleanly between chunks to receive 'stop' messages
-      const stepNext = () => {
-        const sliceStart = performance.now();
-        while (done < total && !stopped) {
-          const roundIdx = Math.floor(done / msg.lines.length);
-          const lineIdx = done % msg.lines.length;
-          latestLoss = engine.trainLineWithMethod(msg.lines[lineIdx], activeMethod);
-          done += 1;
-
-          const now = performance.now();
-          if (now - lastEmit >= 110 || done === total) {
-            lastEmit = now;
-            const out: WorkerOutgoingMessage = {
-              type: 'progress',
-              percent: Math.round((done / total) * 100),
-              done,
-              total,
-              currentRound: roundIdx + 1,
-              totalRounds: msg.rounds,
-              currentLoss: latestLoss,
-              snapshot: engine.getSnapshot(msg.memoryCount),
-              telemetry: engine.lastTelemetry,
-            };
-            self.postMessage(out);
-          }
-
-          // Yield control to Worker event loop every 24ms so 'stop' messages are processed immediately
-          if (now - sliceStart >= 24 && done < total) {
-            setTimeout(stepNext, 0);
-            return;
-          }
+      let evoSummary: string | null = null;
+      if (!stopped && engine.autoEvolveEnabled && engine.vocab.length >= 2) {
+        const evo = engine.runSelfEvolutionCycle();
+        if (evo.ran) {
+          evoSummary = evo.summary;
         }
+      }
 
-        let evoSummary: string | null = null;
-        if (!stopped && engine.autoEvolveEnabled && engine.vocab.length >= 2) {
-          const evo = engine.runSelfEvolutionCycle();
-          if (evo.ran) {
-            evoSummary = evo.summary;
-          }
-        }
-
-        const finalMsg: WorkerOutgoingMessage = {
-          type: 'complete',
-          stopped,
-          done,
-          total,
-          latestLoss,
-          evoSummary,
-          state: engine.serializeState(),
-          snapshot: engine.getSnapshot(msg.memoryCount),
-          examples: engine.examples,
-          telemetry: engine.lastTelemetry,
-        };
-        self.postMessage(finalMsg);
+      const serialized = engine.serializeState();
+      const finalMsg: WorkerOutgoingMessage = {
+        type: 'complete',
+        stopped,
+        done,
+        total,
+        latestLoss,
+        evoSummary,
+        state: serialized,
+        snapshot: engine.getSnapshot(msg.memoryCount),
+        examples: engine.examples,
+        telemetry: engine.lastTelemetry,
       };
-
-      void chunkStart;
-      stepNext();
+      const transferables = collectStateTransferables(serialized);
+      self.postMessage(finalMsg, { transfer: transferables });
     };
 
-    loop();
+    stepNext();
   }
 };

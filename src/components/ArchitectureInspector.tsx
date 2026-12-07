@@ -1,8 +1,23 @@
-import { useRef, useState } from 'react';
-import { Atom, Download, Upload, RotateCcw, HardDrive, Play } from 'lucide-react';
+import { memo, useRef, useState } from 'react';
+import {
+  Atom,
+  Download,
+  Upload,
+  RotateCcw,
+  HardDrive,
+  Play,
+  FolderOpen,
+  RefreshCw,
+  Save,
+  Trash2,
+  FileText,
+  Archive,
+} from 'lucide-react';
 import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import { formatBytesCompact } from '../engine/likeMeEngine';
+import { getZipDownloadUrl } from '../services/diskWarehouse';
 import type {
+  DiskWarehouseStatus,
   LearnedExample,
   LogEntry,
   ModelSnapshot,
@@ -14,28 +29,118 @@ interface ArchitectureInspectorProps {
   examples: LearnedExample[];
   logs: LogEntry[];
   lang: AppLanguage;
+  diskStatus?: DiskWarehouseStatus | null;
+  isDiskSyncing?: boolean;
   onExportZip: (format?: WarehouseFormatId) => void;
   onImportFile: (file: File) => void;
   onResetAll: () => void;
   onClearLogs: () => void;
   onLoadWarehouseReplay?: () => void;
+  onSaveDiskWarehouse?: (format: WarehouseFormatId) => void;
+  onReloadDiskWarehouse?: () => void;
+  onClearDiskWarehouse?: () => void;
+  onPreviewDiskFile?: (relPath: string) => Promise<string>;
+  onSaveZipToFolder?: (format: WarehouseFormatId) => void;
+  onRestoreZipFromFolder?: (filename: string) => void;
+  onDeleteZipFromFolder?: (filename: string) => void;
+  onSaveTrainingFolder?: () => void;
+  onClearTrainingFolder?: () => void;
+  onPreviewTrainingFile?: (relPath: string) => Promise<string>;
+  onPreviewAppStateFile?: (relPath: string) => Promise<string>;
+  onPreviewReportFile?: (relPath: string) => Promise<string>;
+  onClearReportsFolder?: () => void;
 }
 
-export function ArchitectureInspector({
+export const ArchitectureInspector = memo(function ArchitectureInspector({
   snapshot,
   examples,
   logs,
   lang,
+  diskStatus,
+  isDiskSyncing = false,
   onExportZip,
   onImportFile,
   onResetAll,
   onClearLogs,
   onLoadWarehouseReplay,
+  onSaveDiskWarehouse,
+  onReloadDiskWarehouse,
+  onClearDiskWarehouse,
+  onPreviewDiskFile,
+  onSaveZipToFolder,
+  onRestoreZipFromFolder,
+  onDeleteZipFromFolder,
+  onSaveTrainingFolder,
+  onClearTrainingFolder,
+  onPreviewTrainingFile,
+  onPreviewAppStateFile,
+  onPreviewReportFile,
+  onClearReportsFolder,
 }: ArchitectureInspectorProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [activeTab, setActiveTab] = useState<'arch' | 'examples' | 'warehouse'>('arch');
   const [warehouseMode, setWarehouseMode] = useState<WarehouseFormatId>('gemini4_hydrogen');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [selectedDiskFile, setSelectedDiskFile] = useState<string | null>(null);
+  const [diskFilePreview, setDiskFilePreview] = useState<string>('');
+  const [isLoadingPreview, setIsLoadingPreview] = useState<boolean>(false);
+  const [selectedTrainFile, setSelectedTrainFile] = useState<string | null>(null);
+  const [trainFilePreview, setTrainFilePreview] = useState<string>('');
+  const [isLoadingTrainPreview, setIsLoadingTrainPreview] = useState<boolean>(false);
+  const [selectedAppStateFile, setSelectedAppStateFile] = useState<string | null>(null);
+  const [appStateFilePreview, setAppStateFilePreview] = useState<string>('');
+  const [isLoadingAppStatePreview, setIsLoadingAppStatePreview] = useState<boolean>(false);
+  const [selectedReportFile, setSelectedReportFile] = useState<string | null>(null);
+  const [reportFilePreview, setReportFilePreview] = useState<string>('');
+  const [isLoadingReportPreview, setIsLoadingReportPreview] = useState<boolean>(false);
+
+  const handleSelectDiskFile = async (relPath: string) => {
+    setSelectedDiskFile(relPath);
+    if (!onPreviewDiskFile) return;
+    setIsLoadingPreview(true);
+    try {
+      const content = await onPreviewDiskFile(relPath);
+      setDiskFilePreview(content);
+    } finally {
+      setIsLoadingPreview(false);
+    }
+  };
+
+  const handleSelectTrainingFile = async (relPath: string) => {
+    setSelectedTrainFile(relPath);
+    if (!onPreviewTrainingFile) return;
+    setIsLoadingTrainPreview(true);
+    try {
+      const content = await onPreviewTrainingFile(relPath);
+      setTrainFilePreview(content);
+    } finally {
+      setIsLoadingTrainPreview(false);
+    }
+  };
+
+  const handleSelectAppStateFile = async (relPath: string) => {
+    setSelectedAppStateFile(relPath);
+    if (!onPreviewAppStateFile) return;
+    setIsLoadingAppStatePreview(true);
+    try {
+      const content = await onPreviewAppStateFile(relPath);
+      setAppStateFilePreview(content);
+    } finally {
+      setIsLoadingAppStatePreview(false);
+    }
+  };
+
+  const handleSelectReportFile = async (relPath: string) => {
+    setSelectedReportFile(relPath);
+    if (!onPreviewReportFile) return;
+    setIsLoadingReportPreview(true);
+    try {
+      const content = await onPreviewReportFile(relPath);
+      setReportFilePreview(content);
+    } finally {
+      setIsLoadingReportPreview(false);
+    }
+  };
 
   const t = DICTIONARIES[lang] || DICTIONARIES.ar;
   const isRtl = lang === 'ar';
@@ -220,6 +325,464 @@ export function ArchitectureInspector({
             </div>
           ) : (
             <div className="space-y-3 text-xs">
+              {/* Real Local Disk Warehouse Panel (src/warehouse next to .ts files) */}
+              <div className="rounded-xl border border-emerald-500/30 bg-[#070B14] p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FolderOpen className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                    <div>
+                      <div className="font-semibold text-emerald-200">{t.warehouseDiskTitle}</div>
+                      <div className="text-[10px] text-slate-400 font-mono" dir="ltr">
+                        {t.warehouseDiskPathLabel}: {diskStatus?.folderPath || 'src/warehouse'} ·{' '}
+                        {t.warehouseDiskStatsSummary(
+                          diskStatus?.filesCount ?? 0,
+                          formatBytesCompact(diskStatus?.totalDiskBytes ?? 0)
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-[10px] font-medium border ${
+                      diskStatus?.diskAvailable
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                        : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                    }`}
+                  >
+                    {diskStatus?.diskAvailable ? t.warehouseDiskSynced : t.warehouseDiskOffline}
+                  </span>
+                </div>
+
+                {diskStatus?.diskAvailable && (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {onSaveDiskWarehouse && (
+                        <button
+                          type="button"
+                          disabled={isDiskSyncing}
+                          onClick={() => onSaveDiskWarehouse(warehouseMode)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          <Save className="h-3 w-3" aria-hidden="true" />
+                          <span>{isDiskSyncing ? '...' : t.warehouseDiskSaveNow}</span>
+                        </button>
+                      )}
+                      {onReloadDiskWarehouse && (
+                        <button
+                          type="button"
+                          disabled={isDiskSyncing || !diskStatus.exists}
+                          onClick={onReloadDiskWarehouse}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer"
+                        >
+                          <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                          <span>{t.warehouseDiskReload}</span>
+                        </button>
+                      )}
+                      {onClearDiskWarehouse && (
+                        <button
+                          type="button"
+                          disabled={isDiskSyncing || diskStatus.filesCount === 0}
+                          onClick={() => {
+                            setSelectedDiskFile(null);
+                            setDiskFilePreview('');
+                            onClearDiskWarehouse();
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-[11px] font-medium text-red-300 hover:bg-red-500/20 disabled:opacity-40 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          <span>{t.warehouseDiskClear}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {diskStatus.files.length > 0 && (
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 pt-1">
+                        <div className="sm:col-span-5 max-h-32 overflow-y-auto rounded-lg border border-slate-800 bg-[#0B111E] p-1.5 space-y-0.5">
+                          <div className="px-1.5 py-0.5 text-[10px] text-slate-400">
+                            {t.warehouseDiskFilesTitle}
+                          </div>
+                          {diskStatus.files.map((f) => (
+                            <button
+                              key={f.path}
+                              type="button"
+                              onClick={() => handleSelectDiskFile(f.path)}
+                              className={`w-full flex items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-mono text-[10px] transition-colors cursor-pointer ${
+                                selectedDiskFile === f.path
+                                  ? 'bg-emerald-500/20 text-emerald-200'
+                                  : 'text-slate-300 hover:bg-slate-800/60'
+                              }`}
+                              dir="ltr"
+                            >
+                              <span className="inline-flex items-center gap-1 truncate">
+                                <FileText className="h-2.5 w-2.5 shrink-0 text-slate-400" />
+                                <span className="truncate">{f.path}</span>
+                              </span>
+                              <span className="shrink-0 text-slate-500 tabular-nums">
+                                {formatBytesCompact(f.sizeBytes)}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                        <pre
+                          dir="ltr"
+                          className="sm:col-span-7 max-h-32 overflow-auto rounded-lg border border-slate-800 bg-[#0B111E] p-2 font-mono text-[10px] leading-relaxed text-slate-300"
+                        >
+                          {isLoadingPreview
+                            ? 'Loading file...'
+                            : selectedDiskFile
+                              ? diskFilePreview
+                              : t.warehouseDiskPreviewEmpty}
+                        </pre>
+                      </div>
+                    )}
+
+                    {/* Project ZIP Warehouse Folder (src/warehouse-zips) */}
+                    <div className="border-t border-slate-800/90 pt-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Archive className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                          <div>
+                            <div className="font-semibold text-sky-200 text-[11px]">
+                              {t.warehouseZipDiskTitle}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono" dir="ltr">
+                              {diskStatus.zipFolderPath || 'src/warehouse-zips'} ·{' '}
+                              {t.warehouseDiskStatsSummary(
+                                diskStatus.zipFiles?.length ?? 0,
+                                formatBytesCompact(
+                                  (diskStatus.zipFiles ?? []).reduce(
+                                    (sum, item) => sum + item.sizeBytes,
+                                    0
+                                  )
+                                )
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {onSaveZipToFolder && (
+                          <button
+                            type="button"
+                            disabled={isDiskSyncing}
+                            onClick={() => onSaveZipToFolder(warehouseMode)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-500 disabled:opacity-50 transition-colors cursor-pointer"
+                          >
+                            <Archive className="h-3 w-3" aria-hidden="true" />
+                            <span>{t.warehouseZipDiskSaveBtn}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {!diskStatus.zipFiles || diskStatus.zipFiles.length === 0 ? (
+                        <div className="rounded-lg border border-slate-800/80 bg-[#0B111E] px-2.5 py-1.5 text-[10px] text-slate-400">
+                          {t.warehouseZipDiskEmpty}
+                        </div>
+                      ) : (
+                        <div className="space-y-1 max-h-28 overflow-y-auto">
+                          {diskStatus.zipFiles.map((zf) => (
+                            <div
+                              key={zf.path}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-[#0B111E] px-2.5 py-1.5 text-[11px]"
+                            >
+                              <div className="flex items-center gap-2 font-mono text-slate-200" dir="ltr">
+                                <Archive className="h-3 w-3 text-sky-400 shrink-0" />
+                                <span className="truncate max-w-[210px]">{zf.path}</span>
+                                <span className="text-[10px] text-slate-400 tabular-nums">
+                                  ({formatBytesCompact(zf.sizeBytes)})
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                {onRestoreZipFromFolder && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onRestoreZipFromFolder(zf.path)}
+                                    className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                                  >
+                                    {t.warehouseZipDiskLoadBtn}
+                                  </button>
+                                )}
+                                <a
+                                  href={getZipDownloadUrl(zf.path)}
+                                  download={zf.path}
+                                  className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-200 hover:bg-sky-500/25"
+                                >
+                                  {t.warehouseZipDiskDownloadBtn}
+                                </a>
+                                {onDeleteZipFromFolder && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteZipFromFolder(zf.path)}
+                                    aria-label={`Delete ${zf.path}`}
+                                    className="rounded border border-red-500/30 bg-red-500/10 p-1 text-red-300 hover:bg-red-500/20 cursor-pointer"
+                                  >
+                                    <Trash2 className="h-2.5 w-2.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Local Training Folder (src/training adjacent to .ts files) */}
+                    <div className="border-t border-slate-800/90 pt-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <FolderOpen className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                          <div>
+                            <div className="font-semibold text-amber-200 text-[11px]">
+                              {t.warehouseTrainingDiskTitle}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono" dir="ltr">
+                              {diskStatus.trainingFolderPath || 'src/training'} ·{' '}
+                              {t.warehouseDiskStatsSummary(
+                                diskStatus.trainingFiles?.length ?? 0,
+                                formatBytesCompact(
+                                  (diskStatus.trainingFiles ?? []).reduce(
+                                    (sum, item) => sum + item.sizeBytes,
+                                    0
+                                  )
+                                )
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          {onSaveTrainingFolder && (
+                            <button
+                              type="button"
+                              disabled={isDiskSyncing}
+                              onClick={onSaveTrainingFolder}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-500 disabled:opacity-50 transition-colors cursor-pointer"
+                            >
+                              <Save className="h-3 w-3" aria-hidden="true" />
+                              <span>{t.warehouseTrainingDiskSaveBtn}</span>
+                            </button>
+                          )}
+                          {onClearTrainingFolder && (
+                            <button
+                              type="button"
+                              disabled={
+                                isDiskSyncing ||
+                                (diskStatus.trainingFiles?.length ?? 0) === 0
+                              }
+                              onClick={() => {
+                                setSelectedTrainFile(null);
+                                setTrainFilePreview('');
+                                onClearTrainingFolder();
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-300 hover:bg-red-500/20 disabled:opacity-40 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" aria-hidden="true" />
+                              <span>{t.warehouseTrainingDiskClearBtn}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {!diskStatus.trainingFiles ||
+                      diskStatus.trainingFiles.length === 0 ? (
+                        <div className="rounded-lg border border-slate-800/80 bg-[#0B111E] px-2.5 py-1.5 text-[10px] text-slate-400">
+                          {t.warehouseTrainingDiskEmpty}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 pt-0.5">
+                          <div className="sm:col-span-5 max-h-28 overflow-y-auto rounded-lg border border-slate-800 bg-[#0B111E] p-1.5 space-y-0.5">
+                            {diskStatus.trainingFiles.map((f) => (
+                              <button
+                                key={f.path}
+                                type="button"
+                                onClick={() => handleSelectTrainingFile(f.path)}
+                                className={`w-full flex items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-mono text-[10px] transition-colors cursor-pointer ${
+                                  selectedTrainFile === f.path
+                                    ? 'bg-amber-500/20 text-amber-200'
+                                    : 'text-slate-300 hover:bg-slate-800/60'
+                                }`}
+                                dir="ltr"
+                              >
+                                <span className="inline-flex items-center gap-1 truncate">
+                                  <FileText className="h-2.5 w-2.5 shrink-0 text-amber-400/80" />
+                                  <span className="truncate">{f.path}</span>
+                                </span>
+                                <span className="shrink-0 text-slate-500 tabular-nums">
+                                  {formatBytesCompact(f.sizeBytes)}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                          <pre
+                            dir="ltr"
+                            className="sm:col-span-7 max-h-28 overflow-auto rounded-lg border border-slate-800 bg-[#0B111E] p-2 font-mono text-[10px] leading-relaxed text-slate-300"
+                          >
+                            {isLoadingTrainPreview
+                              ? 'Loading training file...'
+                              : selectedTrainFile
+                                ? trainFilePreview
+                                : t.warehouseDiskPreviewEmpty}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* App State, Chats & Logs Folder (src/app-state) */}
+                    <div className="border-t border-slate-800/90 pt-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <HardDrive className="h-3.5 w-3.5 text-cyan-400" aria-hidden="true" />
+                          <div>
+                            <div className="font-semibold text-cyan-200 text-[11px]">
+                              {t.warehouseAppStateDiskTitle}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono" dir="ltr">
+                              {diskStatus.appStateFolderPath || 'src/app-state'} ·{' '}
+                              {t.warehouseDiskStatsSummary(
+                                diskStatus.appStateFiles?.length ?? 0,
+                                formatBytesCompact(
+                                  (diskStatus.appStateFiles ?? []).reduce(
+                                    (sum, item) => sum + item.sizeBytes,
+                                    0
+                                  )
+                                )
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {!diskStatus.appStateFiles || diskStatus.appStateFiles.length === 0 ? (
+                        <div className="rounded-lg border border-slate-800/80 bg-[#0B111E] px-2.5 py-1.5 text-[10px] text-slate-400">
+                          {t.warehouseAppStateDiskEmpty}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 pt-0.5">
+                          <div className="sm:col-span-5 max-h-28 overflow-y-auto rounded-lg border border-slate-800 bg-[#0B111E] p-1.5 space-y-0.5">
+                            {diskStatus.appStateFiles.map((f) => (
+                              <button
+                                key={f.path}
+                                type="button"
+                                onClick={() => handleSelectAppStateFile(f.path)}
+                                className={`w-full flex items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-mono text-[10px] transition-colors cursor-pointer ${
+                                  selectedAppStateFile === f.path
+                                    ? 'bg-cyan-500/20 text-cyan-200'
+                                    : 'text-slate-300 hover:bg-slate-800/60'
+                                }`}
+                                dir="ltr"
+                              >
+                                <span className="inline-flex items-center gap-1 truncate">
+                                  <FileText className="h-2.5 w-2.5 shrink-0 text-cyan-400/80" />
+                                  <span className="truncate">{f.path}</span>
+                                </span>
+                                <span className="shrink-0 text-slate-500 tabular-nums">
+                                  {formatBytesCompact(f.sizeBytes)}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                          <pre
+                            dir="ltr"
+                            className="sm:col-span-7 max-h-28 overflow-auto rounded-lg border border-slate-800 bg-[#0B111E] p-2 font-mono text-[10px] leading-relaxed text-slate-300"
+                          >
+                            {isLoadingAppStatePreview
+                              ? 'Loading state file...'
+                              : selectedAppStateFile
+                                ? appStateFilePreview
+                                : t.warehouseDiskPreviewEmpty}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Blueprints & Reports Folder (src/reports) */}
+                    <div className="border-t border-slate-800/90 pt-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <FileText className="h-3.5 w-3.5 text-violet-400" aria-hidden="true" />
+                          <div>
+                            <div className="font-semibold text-violet-200 text-[11px]">
+                              {t.warehouseReportsDiskTitle}
+                            </div>
+                            <div className="text-[10px] text-slate-400 font-mono" dir="ltr">
+                              {diskStatus.reportsFolderPath || 'src/reports'} ·{' '}
+                              {t.warehouseDiskStatsSummary(
+                                diskStatus.reportsFiles?.length ?? 0,
+                                formatBytesCompact(
+                                  (diskStatus.reportsFiles ?? []).reduce(
+                                    (sum, item) => sum + item.sizeBytes,
+                                    0
+                                  )
+                                )
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {onClearReportsFolder && (
+                          <button
+                            type="button"
+                            disabled={
+                              isDiskSyncing ||
+                              (diskStatus.reportsFiles?.length ?? 0) === 0
+                            }
+                            onClick={() => {
+                              setSelectedReportFile(null);
+                              setReportFilePreview('');
+                              onClearReportsFolder();
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-300 hover:bg-red-500/20 disabled:opacity-40 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" aria-hidden="true" />
+                            <span>{t.warehouseReportsDiskClearBtn}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {!diskStatus.reportsFiles || diskStatus.reportsFiles.length === 0 ? (
+                        <div className="rounded-lg border border-slate-800/80 bg-[#0B111E] px-2.5 py-1.5 text-[10px] text-slate-400">
+                          {t.warehouseReportsDiskEmpty}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 pt-0.5">
+                          <div className="sm:col-span-5 max-h-28 overflow-y-auto rounded-lg border border-slate-800 bg-[#0B111E] p-1.5 space-y-0.5">
+                            {diskStatus.reportsFiles.map((f) => (
+                              <button
+                                key={f.path}
+                                type="button"
+                                onClick={() => handleSelectReportFile(f.path)}
+                                className={`w-full flex items-center justify-between gap-2 rounded px-1.5 py-1 text-left font-mono text-[10px] transition-colors cursor-pointer ${
+                                  selectedReportFile === f.path
+                                    ? 'bg-violet-500/20 text-violet-200'
+                                    : 'text-slate-300 hover:bg-slate-800/60'
+                                }`}
+                                dir="ltr"
+                              >
+                                <span className="inline-flex items-center gap-1 truncate">
+                                  <FileText className="h-2.5 w-2.5 shrink-0 text-violet-400/80" />
+                                  <span className="truncate">{f.path}</span>
+                                </span>
+                                <span className="shrink-0 text-slate-500 tabular-nums">
+                                  {formatBytesCompact(f.sizeBytes)}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                          <pre
+                            dir="ltr"
+                            className="sm:col-span-7 max-h-28 overflow-auto rounded-lg border border-slate-800 bg-[#0B111E] p-2 font-mono text-[10px] leading-relaxed text-slate-300"
+                          >
+                            {isLoadingReportPreview
+                              ? 'Loading report file...'
+                              : selectedReportFile
+                                ? reportFilePreview
+                                : t.warehouseDiskPreviewEmpty}
+                          </pre>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-[#070B14] p-1">
                   <button
@@ -549,4 +1112,5 @@ export function ArchitectureInspector({
       </div>
     </section>
   );
-}
+});
+

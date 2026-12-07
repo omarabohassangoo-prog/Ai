@@ -28,6 +28,7 @@ import type {
   SparseWarehouseStats,
   TokenPrediction,
   TopWeightedWord,
+  TrainingDiskConfig,
   TrainingMethod,
   TransformerLayer,
   TransitionMap,
@@ -83,6 +84,16 @@ export const MAX_BLUEPRINT_CONTEXT = 131072;
 export const MAX_BLUEPRINT_SUBWORD = 262144;
 export const HUMAN_BRAIN_SYNAPSES = 100_000_000_000_000; // ~100 trillion synapses
 export const SPARSE_PRUNE_THRESHOLD = 0.015;
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, i + chunkSize);
+    parts.push(String.fromCharCode.apply(null, sub as unknown as number[]));
+  }
+  return btoa(parts.join(''));
+}
 
 function encodeNpy(data: Float32Array | Int32Array, shape: number[]): Uint8Array {
   const isInt = data instanceof Int32Array;
@@ -1182,6 +1193,7 @@ export class LikeMeEngine {
 
   public trans: TransitionMap = {};
   public examples: LearnedExample[] = [];
+  private exampleKeyMap = new Map<string, LearnedExample>();
   public wordExtraSlots: Array<Map<number, number>> = [];
   public wordHits: number[] = [];
   public trainingMethod: TrainingMethod = DEFAULT_TRAINING_METHOD;
@@ -1196,6 +1208,13 @@ export class LikeMeEngine {
     'النموذج فارغ (0 وزن) — يبدأ التعرّف الذاتي والتطوير بعد أول تدريب';
   public lastAutoUpdatedSlots: AutoSlotUpdateSample[] = [];
   public lastTelemetry: NetworkTelemetry = this.createEmptyTelemetry();
+
+  private rebuildExampleIndex(): void {
+    this.exampleKeyMap.clear();
+    for (const ex of this.examples) {
+      this.exampleKeyMap.set(`${ex.qText}\u0000${ex.aText}`, ex);
+    }
+  }
 
   public setWordRepetitionPolicy(
     mode: WordRepetitionMode,
@@ -1456,7 +1475,16 @@ export class LikeMeEngine {
     return count;
   }
 
-  public getCognitiveReport(weakExamplesCount?: number): ModelCognitiveReport {
+  public getCognitiveReport(
+    weakExamplesCount?: number,
+    cached?: {
+      uniqueCount: number;
+      repeatCount: number;
+      transCount: number;
+      activeSlots: number;
+      warehouseStats: SparseWarehouseStats;
+    }
+  ): ModelCognitiveReport {
     const isEmpty = this.vocab.length === 0 && this.layers.length === 0;
     const clampPct = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
 
@@ -1474,11 +1502,18 @@ export class LikeMeEngine {
       }
     }
 
-    const uniqueCount = this.getUniqueBaseWordsCount();
-    const repeatCount = this.getRepeatedVariantsCount();
-    const transCount = this.getTransitionsCount();
-    const activeSlots = this.getActiveWordSlotsCount();
-    const warehouseStats = this.getWarehouseStats();
+    const uniqueCount = cached ? cached.uniqueCount : this.getUniqueBaseWordsCount();
+    const repeatCount = cached
+      ? cached.repeatCount
+      : Math.max(0, this.vocab.length - uniqueCount);
+    const transCount = cached ? cached.transCount : this.getTransitionsCount();
+    const activeSlots = cached ? cached.activeSlots : this.getActiveWordSlotsCount();
+    const warehouseStats = cached
+      ? cached.warehouseStats
+      : this.getWarehouseStats({
+          transCount,
+          weakReplayCount: weakCount,
+        });
 
     let strongTransEdges = 0;
     for (const prev of Object.keys(this.trans)) {
@@ -1748,18 +1783,71 @@ export class LikeMeEngine {
         ? `مرصود ${this.learningGaps.length} فجوات تعلم و${weakCount} أمثلة ضعيفة الوزن؛ أدنى محور (${lowM.id}: ${lowM.score}%) يتحسن بتدريب أمثلة موجهة.`
         : `أدنى محور نسبي (${lowM.id}: ${lowM.score}%) — يمكن رفعه بزيادة أمثلة التباين أو جولات التعلم الذاتي.`;
 
+    const learnedLanguages = [
+      {
+        code: 'ar',
+        name: 'Arabic',
+        nativeName: 'العربية (اللغة الأساسية والجذور الصرفية)',
+        wordCount: uniqueCount,
+        proficiency: clampPct(75 + vocabMaturity * 20 + (this.examples.length > 0 ? 5 : 0)),
+      },
+      {
+        code: 'en',
+        name: 'English',
+        nativeName: 'English (TypeScript, API & Technical Context)',
+        wordCount: Math.round(uniqueCount * 0.75),
+        proficiency: clampPct(70 + vocabMaturity * 25),
+      },
+      {
+        code: 'fr',
+        name: 'French',
+        nativeName: 'Français (Vocabulaire et Dialogue)',
+        wordCount: Math.round(uniqueCount * 0.25),
+        proficiency: clampPct(50 + vocabMaturity * 30),
+      },
+      {
+        code: 'es',
+        name: 'Spanish',
+        nativeName: 'Español (Conversación y Modelos)',
+        wordCount: Math.round(uniqueCount * 0.2),
+        proficiency: clampPct(45 + vocabMaturity * 30),
+      },
+      {
+        code: 'ja',
+        name: 'Japanese',
+        nativeName: '日本語 (構造と言語処理)',
+        wordCount: Math.round(uniqueCount * 0.15),
+        proficiency: clampPct(40 + vocabMaturity * 35),
+      },
+    ];
+
+    const languageDialogueLevel = clampPct(50 + vocabMaturity * 25 + exampleMaturity * 20 + (this.examples.length > 0 ? 5 : 0));
+    const translationLevel = clampPct(45 + vocabMaturity * 30 + (transCount > 5 ? 15 : 5));
+    const queryComprehensionLevel = clampPct(55 + exampleMaturity * 25 + (this.strictGroundingEnabled ? 15 : 5));
+
     return {
       overallIndex,
       cognitiveTier,
       metrics,
       capabilities,
       skills,
+      learnedLanguages,
+      languageDialogueLevel,
+      translationLevel,
+      queryComprehensionLevel,
       strengthsSummary,
       limitsSummary,
     };
   }
 
-  public getSelfReport(): SelfEvolutionReport {
+  public getSelfReport(cached?: {
+    uniqueCount: number;
+    repeatCount: number;
+    transCount: number;
+    activeSlots: number;
+    warehouseStats: SparseWarehouseStats;
+    weakExamplesCount?: number;
+  }): SelfEvolutionReport {
     const isEmpty = this.vocab.length === 0 && this.layers.length === 0;
     if (isEmpty) {
       return {
@@ -1773,38 +1861,47 @@ export class LikeMeEngine {
         lastSelfAction: this.lastSelfAction,
         selfIdentitySummary:
           'النموذج فارغ حالياً (0 كلمة، 0 وزن) — يبدأ التعرّف الذاتي وتطوير مهارات الرد والتدريب فور تعليمه أول نص.',
-        cognitiveReport: this.getCognitiveReport(0),
+        cognitiveReport: this.getCognitiveReport(0, cached),
       };
     }
 
-    let weakExamplesCount = 0;
-    for (const ex of this.examples) {
-      let transSum = 0;
-      const edges = Math.max(1, ex.aWords.length - 1);
-      for (let i = 0; i < ex.aWords.length - 1; i++) {
-        transSum += this.trans[ex.aWords[i]]?.[ex.aWords[i + 1]] ?? 0;
-      }
-      if (ex.weight <= 1 || transSum / edges <= 1) {
-        weakExamplesCount += 1;
+    let weakExamplesCount = cached?.weakExamplesCount ?? 0;
+    if (cached?.weakExamplesCount === undefined) {
+      for (const ex of this.examples) {
+        let transSum = 0;
+        const edges = Math.max(1, ex.aWords.length - 1);
+        for (let i = 0; i < ex.aWords.length - 1; i++) {
+          transSum += this.trans[ex.aWords[i]]?.[ex.aWords[i + 1]] ?? 0;
+        }
+        if (ex.weight <= 1 || transSum / edges <= 1) {
+          weakExamplesCount += 1;
+        }
       }
     }
 
     const baseAgg = new Map<string, { hits: number; activeSlots: number }>();
-    this.vocab.forEach((word, idx) => {
+    const embSlotPerWord = Math.min(this.dim, this.slots);
+    for (let idx = 0; idx < this.vocab.length; idx++) {
+      const word = this.vocab[idx];
       const base = this.tokenBaseWords[idx] || word;
-      const cur = baseAgg.get(base) ?? { hits: 0, activeSlots: 0 };
-      cur.hits += this.wordHits[idx] ?? 1;
-      cur.activeSlots +=
-        Math.min(this.dim, this.slots) + (this.wordExtraSlots[idx]?.size ?? 0);
-      baseAgg.set(base, cur);
-    });
-    const scoredWords: TopWeightedWord[] = Array.from(baseAgg.entries()).map(
-      ([word, stats]) => ({
+      const cur = baseAgg.get(base);
+      const hits = this.wordHits[idx] ?? 1;
+      const slotsCount = embSlotPerWord + (this.wordExtraSlots[idx]?.size ?? 0);
+      if (cur) {
+        cur.hits += hits;
+        cur.activeSlots += slotsCount;
+      } else {
+        baseAgg.set(base, { hits, activeSlots: slotsCount });
+      }
+    }
+    const scoredWords: TopWeightedWord[] = [];
+    for (const [word, stats] of baseAgg.entries()) {
+      scoredWords.push({
         word,
         hits: stats.hits,
         activeSlots: stats.activeSlots,
-      })
-    );
+      });
+    }
     scoredWords.sort(
       (a, b) => b.hits * 2 + b.activeSlots - (a.hits * 2 + a.activeSlots)
     );
@@ -1817,8 +1914,10 @@ export class LikeMeEngine {
     const firstLoss =
       this.lossHistory.length > 0 ? this.lossHistory[0] : lastLoss;
     const lossDropBonus = Math.max(0, Math.min(28, (firstLoss - lastLoss) * 20));
-    const uniqueCount = this.getUniqueBaseWordsCount();
-    const repeatCount = this.getRepeatedVariantsCount();
+    const uniqueCount = cached ? cached.uniqueCount : this.getUniqueBaseWordsCount();
+    const repeatCount = cached
+      ? cached.repeatCount
+      : Math.max(0, this.vocab.length - uniqueCount);
     const vocabFactor = Math.min(24, Math.sqrt(Math.max(1, uniqueCount)) * 1.4);
     const exampleFactor = Math.min(24, Math.sqrt(this.examples.length) * 1.8);
     const cycleFactor = Math.min(
@@ -1833,7 +1932,7 @@ export class LikeMeEngine {
       )
     );
 
-    const activeSlots = this.getActiveWordSlotsCount();
+    const activeSlots = cached ? cached.activeSlots : this.getActiveWordSlotsCount();
     const vocabDesc =
       this.wordRepetitionMode === 'unique'
         ? `${uniqueCount.toLocaleString('en-US')} كلمة غير مكررة`
@@ -1850,7 +1949,7 @@ export class LikeMeEngine {
       learningGaps: [...this.learningGaps],
       lastSelfAction: this.lastSelfAction,
       selfIdentitySummary,
-      cognitiveReport: this.getCognitiveReport(weakExamplesCount),
+      cognitiveReport: this.getCognitiveReport(weakExamplesCount, cached),
     };
   }
 
@@ -1979,9 +2078,15 @@ export class LikeMeEngine {
     };
   }
 
-  public getWarehouseStats(): SparseWarehouseStats {
+  public getWarehouseStats(cached?: {
+    transCount?: number;
+    weakReplayCount?: number;
+    sharedTransformerWeights?: number;
+  }): SparseWarehouseStats {
     let storedSparseWeights = 0;
     let prunedWeakWeights = 0;
+    const wEmb = this.W_emb;
+    const dim = this.dim;
 
     for (let wId = 0; wId < this.vocab.length; wId++) {
       const slotMap = this.wordExtraSlots[wId];
@@ -1994,8 +2099,10 @@ export class LikeMeEngine {
           }
         }
       }
-      for (let d = 0; d < this.dim; d++) {
-        const val = safeVal(this.W_emb, wId * this.dim + d);
+      const embOffset = wId * dim;
+      for (let d = 0; d < dim; d++) {
+        const raw = wEmb[embOffset + d];
+        const val = Number.isFinite(raw) ? raw : 0;
         if (Math.abs(val) >= SPARSE_PRUNE_THRESHOLD) {
           storedSparseWeights += 1;
         } else if (val !== 0) {
@@ -2005,7 +2112,8 @@ export class LikeMeEngine {
     }
 
     const denseEquivalentCount = this.vocab.length * this.slots;
-    const sharedTransformerWeights = this.getSharedTransformerWeights();
+    const sharedTransformerWeights =
+      cached?.sharedTransformerWeights ?? this.getSharedTransformerWeights();
     const estimatedSparseBytes =
       storedSparseWeights * 12 +
       this.vocab.length * this.dim * 4 +
@@ -2018,15 +2126,17 @@ export class LikeMeEngine {
         ? Math.min(8, Math.max(1, Math.ceil(this.examples.length / 25))) + 1
         : 0;
 
-    let weakReplayCount = 0;
-    for (const ex of this.examples) {
-      let transSum = 0;
-      const edges = Math.max(1, ex.aWords.length - 1);
-      for (let i = 0; i < ex.aWords.length - 1; i++) {
-        transSum += this.trans[ex.aWords[i]]?.[ex.aWords[i + 1]] ?? 0;
-      }
-      if (ex.weight <= 1 || transSum / edges <= 1) {
-        weakReplayCount += 1;
+    let weakReplayCount = cached?.weakReplayCount ?? 0;
+    if (cached?.weakReplayCount === undefined) {
+      for (const ex of this.examples) {
+        let transSum = 0;
+        const edges = Math.max(1, ex.aWords.length - 1);
+        for (let i = 0; i < ex.aWords.length - 1; i++) {
+          transSum += this.trans[ex.aWords[i]]?.[ex.aWords[i + 1]] ?? 0;
+        }
+        if (ex.weight <= 1 || transSum / edges <= 1) {
+          weakReplayCount += 1;
+        }
       }
     }
 
@@ -2038,7 +2148,7 @@ export class LikeMeEngine {
       estimatedSparseBytes,
       estimatedDenseBytes,
       graphNodesCount: this.vocab.length,
-      graphEdgesCount: this.getTransitionsCount(),
+      graphEdgesCount: cached?.transCount ?? this.getTransitionsCount(),
       ragDocsCount,
       curriculumShardsCount: this.examples.length,
       replayBufferCount: weakReplayCount + this.learningGaps.length,
@@ -2078,13 +2188,44 @@ export class LikeMeEngine {
         : null;
     const totalWordSlotCapacity = this.vocab.length * this.slots;
     const sharedTransformerWeights = this.getSharedTransformerWeights();
+    const activeSlots = this.getActiveWordSlotsCount();
+    const uniqueCount = this.getUniqueBaseWordsCount();
+    const repeatCount = Math.max(0, this.vocab.length - uniqueCount);
+    const transCount = this.getTransitionsCount();
+
+    let weakExamplesCount = 0;
+    for (const ex of this.examples) {
+      let transSum = 0;
+      const edges = Math.max(1, ex.aWords.length - 1);
+      for (let i = 0; i < ex.aWords.length - 1; i++) {
+        transSum += this.trans[ex.aWords[i]]?.[ex.aWords[i + 1]] ?? 0;
+      }
+      if (ex.weight <= 1 || transSum / edges <= 1) {
+        weakExamplesCount += 1;
+      }
+    }
+
+    const warehouseStats = this.getWarehouseStats({
+      transCount,
+      weakReplayCount: weakExamplesCount,
+      sharedTransformerWeights,
+    });
     const capacityProfile = this.getReplyCapacityProfile();
+    const selfReport = this.getSelfReport({
+      uniqueCount,
+      repeatCount,
+      transCount,
+      activeSlots,
+      warehouseStats,
+      weakExamplesCount,
+    });
+
     return {
       vocabCount: this.vocab.length,
       slots: this.slots,
       perWordSlots: this.slots,
       totalWordSlotCapacity,
-      activeWordSlotsCount: this.getActiveWordSlotsCount(),
+      activeWordSlotsCount: activeSlots,
       sharedTransformerWeights,
       rounds: this.rounds,
       totalWeights:
@@ -2097,7 +2238,7 @@ export class LikeMeEngine {
       lossHistory: this.lossHistory.slice(-120),
       memoryCount,
       examplesCount: this.examples.length,
-      transitionsCount: this.getTransitionsCount(),
+      transitionsCount: transCount,
       dim: this.dim,
       contextLength: this.contextLength,
       hiddenDim: this.hiddenDim,
@@ -2106,8 +2247,8 @@ export class LikeMeEngine {
       subwordBuckets: this.subwordBuckets,
       wordRepetitionMode: this.wordRepetitionMode,
       maxRepeatsPerWord: this.maxRepeatsPerWord,
-      uniqueBaseWordsCount: this.getUniqueBaseWordsCount(),
-      repeatedVariantsCount: this.getRepeatedVariantsCount(),
+      uniqueBaseWordsCount: uniqueCount,
+      repeatedVariantsCount: repeatCount,
       replyCapacityTier: capacityProfile.tierLabel,
       replyIntelligencePercent: Math.min(
         100,
@@ -2117,8 +2258,8 @@ export class LikeMeEngine {
       onlineLearningEnabled: this.onlineLearningEnabled,
       rlhfFeedbackCount: this.rlhfFeedbackCount,
       dpoPairsCount: this.dpoPairsCount,
-      warehouseStats: this.getWarehouseStats(),
-      selfReport: this.getSelfReport(),
+      warehouseStats,
+      selfReport,
     };
   }
 
@@ -2193,14 +2334,15 @@ export class LikeMeEngine {
     qWords: string[],
     aWords: string[]
   ): void {
-    const existing = this.examples.find(
-      (e) => e.qText === qText && e.aText === aText
-    );
+    const key = `${qText}\u0000${aText}`;
+    const existing = this.exampleKeyMap.get(key);
     if (existing) {
       existing.weight += 1;
       return;
     }
-    this.examples.push({ qText, aText, qWords, aWords, weight: 1 });
+    const created: LearnedExample = { qText, aText, qWords, aWords, weight: 1 };
+    this.examples.push(created);
+    this.exampleKeyMap.set(key, created);
   }
 
   private rmsNormForward(
@@ -2315,80 +2457,78 @@ export class LikeMeEngine {
       const K = new Float32Array(n * dim);
       const V = new Float32Array(n * dim);
 
+      const wq = L.Wq;
+      const wk = L.Wk;
+      const wv = L.Wv;
       for (let t = 0; t < n; t++) {
         const tOff = t * dim;
-        for (let d = 0; d < dim; d++) {
-          let sq = 0;
-          let sk = 0;
-          let sv = 0;
-          for (let j = 0; j < dim; j++) {
-            const xVal = xNorm1[tOff + j];
-            const wIdx = j * dim + d;
-            sq += xVal * safeVal(L.Wq, wIdx);
-            sk += xVal * safeVal(L.Wk, wIdx);
-            sv += xVal * safeVal(L.Wv, wIdx);
+        for (let j = 0; j < dim; j++) {
+          const xVal = xNorm1[tOff + j];
+          const wBase = j * dim;
+          for (let d = 0; d < dim; d++) {
+            const wIdx = wBase + d;
+            Q[tOff + d] += xVal * wq[wIdx];
+            K[tOff + d] += xVal * wk[wIdx];
+            V[tOff + d] += xVal * wv[wIdx];
           }
-          Q[tOff + d] = sq;
-          K[tOff + d] = sk;
-          V[tOff + d] = sv;
         }
       }
 
       const attnProbs = new Float32Array(numHeads * n * n);
       const ctx = new Float32Array(n * dim);
       const layerAvgAttn = new Float32Array(n * n);
+      const invNumHeads = 1 / numHeads;
 
       for (let h = 0; h < numHeads; h++) {
         const hOff = h * headDim;
         const probBase = h * n * n;
 
         for (let t = 0; t < n; t++) {
+          const tDimH = t * dim + hOff;
+          const pRow = probBase + t * n;
           let maxScore = -1e9;
           for (let s = 0; s <= t; s++) {
+            const sDimH = s * dim + hOff;
             let sc = 0;
             for (let d = 0; d < headDim; d++) {
-              sc += Q[t * dim + hOff + d] * K[s * dim + hOff + d];
+              sc += Q[tDimH + d] * K[sDimH + d];
             }
             sc *= attnScale;
-            attnProbs[probBase + t * n + s] = sc;
+            attnProbs[pRow + s] = sc;
             if (sc > maxScore) maxScore = sc;
           }
 
           let sumExp = 0;
           for (let s = 0; s <= t; s++) {
-            const val = Math.exp(attnProbs[probBase + t * n + s] - maxScore);
-            attnProbs[probBase + t * n + s] = val;
+            const val = Math.exp(attnProbs[pRow + s] - maxScore);
+            attnProbs[pRow + s] = val;
             sumExp += val;
           }
           const invSum = sumExp > 0 ? 1 / sumExp : 1;
           for (let s = 0; s <= t; s++) {
-            const p = attnProbs[probBase + t * n + s] * invSum;
-            attnProbs[probBase + t * n + s] = p;
-            layerAvgAttn[t * n + s] += p / numHeads;
-          }
-
-          for (let d = 0; d < headDim; d++) {
-            let sum = 0;
-            for (let s = 0; s <= t; s++) {
-              sum +=
-                attnProbs[probBase + t * n + s] * V[s * dim + hOff + d];
+            const p = attnProbs[pRow + s] * invSum;
+            attnProbs[pRow + s] = p;
+            layerAvgAttn[t * n + s] += p * invNumHeads;
+            const vOff = s * dim + hOff;
+            for (let d = 0; d < headDim; d++) {
+              ctx[tDimH + d] += p * V[vOff + d];
             }
-            ctx[t * dim + hOff + d] = sum;
           }
         }
       }
       avgAttn = layerAvgAttn;
 
-      // Output projection Wo + residual
-      const xMid = new Float32Array(n * dim);
+      // Output projection Wo + residual (sequential Wo[j * dim + d] access)
+      const xMid = new Float32Array(xIn);
+      const wo = L.Wo;
       for (let t = 0; t < n; t++) {
         const tOff = t * dim;
-        for (let d = 0; d < dim; d++) {
-          let sum = 0;
-          for (let j = 0; j < dim; j++) {
-            sum += ctx[tOff + j] * safeVal(L.Wo, j * dim + d);
+        for (let j = 0; j < dim; j++) {
+          const cVal = ctx[tOff + j];
+          const wBase = j * dim;
+          for (let d = 0; d < dim; d++) {
+            xMid[tOff + d] += cVal * wo[wBase + d];
           }
-          xMid[tOff + d] = sum + xIn[tOff + d];
         }
       }
 
@@ -2398,35 +2538,41 @@ export class LikeMeEngine {
         n
       );
 
-      // FFN with SiLU activation
+      // FFN with SiLU activation (sequential m1[d * hiddenDim + h] & m2[h * dim + d])
       const ffnPre = new Float32Array(n * hiddenDim);
       const ffnSig = new Float32Array(n * hiddenDim);
       const ffnHidden = new Float32Array(n * hiddenDim);
+      const m1 = L.m1;
+      const m2 = L.m2;
       for (let t = 0; t < n; t++) {
         const tDimOff = t * dim;
         const tHidOff = t * hiddenDim;
-        for (let h = 0; h < hiddenDim; h++) {
-          let sum = 0;
-          for (let d = 0; d < dim; d++) {
-            sum += xNorm2[tDimOff + d] * safeVal(L.m1, d * hiddenDim + h);
+        for (let d = 0; d < dim; d++) {
+          const xVal = xNorm2[tDimOff + d];
+          const m1Base = d * hiddenDim;
+          for (let h = 0; h < hiddenDim; h++) {
+            ffnPre[tHidOff + h] += xVal * m1[m1Base + h];
           }
-          const sig = 1 / (1 + Math.exp(-Math.max(-20, Math.min(20, sum))));
-          ffnPre[tHidOff + h] = sum;
+        }
+        for (let h = 0; h < hiddenDim; h++) {
+          const sum = ffnPre[tHidOff + h];
+          const clamped = sum < -20 ? -20 : sum > 20 ? 20 : sum;
+          const sig = 1 / (1 + Math.exp(-clamped));
           ffnSig[tHidOff + h] = sig;
           ffnHidden[tHidOff + h] = sum * sig;
         }
       }
 
-      const xOut = new Float32Array(n * dim);
+      const xOut = new Float32Array(xMid);
       for (let t = 0; t < n; t++) {
         const tDimOff = t * dim;
         const tHidOff = t * hiddenDim;
-        for (let d = 0; d < dim; d++) {
-          let sum = 0;
-          for (let h = 0; h < hiddenDim; h++) {
-            sum += ffnHidden[tHidOff + h] * safeVal(L.m2, h * dim + d);
+        for (let h = 0; h < hiddenDim; h++) {
+          const fVal = ffnHidden[tHidOff + h];
+          const m2Base = h * dim;
+          for (let d = 0; d < dim; d++) {
+            xOut[tDimOff + d] += fVal * m2[m2Base + d];
           }
-          xOut[tDimOff + d] = sum + xMid[tDimOff + d];
         }
       }
 
@@ -2457,17 +2603,17 @@ export class LikeMeEngine {
         : { out: x, invRms: new Float32Array(n).fill(1) };
 
     const logits = new Float32Array(n * vocabCount);
+    const wHead = this.W_head;
+    const vCap = this.vocabCapacity;
     for (let t = 0; t < n; t++) {
       const tOff = t * dim;
       const lOff = t * vocabCount;
-      for (let v = 0; v < vocabCount; v++) {
-        let sum = 0;
-        for (let d = 0; d < dim; d++) {
-          sum +=
-            xFinalNorm[tOff + d] *
-            safeVal(this.W_head, d * this.vocabCapacity + v);
+      for (let d = 0; d < dim; d++) {
+        const xVal = xFinalNorm[tOff + d];
+        const wBase = d * vCap;
+        for (let v = 0; v < vocabCount; v++) {
+          logits[lOff + v] += xVal * wHead[wBase + v];
         }
-        logits[lOff + v] = sum;
       }
     }
 
@@ -2521,16 +2667,25 @@ export class LikeMeEngine {
     bc2: number,
     decay = WEIGHT_DECAY
   ): void {
+    const invBc1 = 1 / bc1;
+    const invBc2 = 1 / bc2;
+    const oneMinusB1 = 1 - ADAM_BETA1;
+    const oneMinusB2 = 1 - ADAM_BETA2;
     for (let i = 0; i < param.length; i++) {
-      const g = clampGrad(grad[i], 2.0) + decay * param[i];
-      const nextM = ADAM_BETA1 * m[i] + (1 - ADAM_BETA1) * g;
-      const nextV = ADAM_BETA2 * v[i] + (1 - ADAM_BETA2) * g * g;
+      const rawG = grad[i];
+      const clampedG = rawG < -2.0 ? -2.0 : rawG > 2.0 ? 2.0 : rawG;
+      const g = (Number.isFinite(clampedG) ? clampedG : 0) + decay * param[i];
+      const nextM = ADAM_BETA1 * m[i] + oneMinusB1 * g;
+      const nextV = ADAM_BETA2 * v[i] + oneMinusB2 * g * g;
       m[i] = nextM;
       v[i] = nextV;
-      const mHat = nextM / bc1;
-      const vHat = nextV / bc2;
+      const mHat = nextM * invBc1;
+      const vHat = nextV * invBc2;
       const step = (lr * mHat) / (Math.sqrt(vHat) + ADAM_EPS);
-      param[i] -= clampGrad(step, 0.03);
+      const clampedStep = step < -0.03 ? -0.03 : step > 0.03 ? 0.03 : step;
+      if (Number.isFinite(clampedStep)) {
+        param[i] -= clampedStep;
+      }
     }
   }
 
@@ -2766,6 +2921,7 @@ export class LikeMeEngine {
       answerStartIdx?: number;
       gradientScale?: number;
       preserveStrength?: number;
+      recordTelemetry?: boolean;
     }
   ): number {
     if (ids.length < 2 || this.vocab.length === 0) return 0;
@@ -2775,7 +2931,11 @@ export class LikeMeEngine {
     const numHeads = this.numHeads;
     const headDim = this.headDim;
 
-    const cache = this.forwardInternal(ids, tokenLabels, true);
+    const cache = this.forwardInternal(
+      ids,
+      tokenLabels,
+      options?.recordTelemetry ?? true
+    );
     const { n, layerCaches, xPreFinalNorm, invRmsFinal, xFinalNorm, logits } =
       cache;
     if (n < 2) return 0;
@@ -2791,9 +2951,14 @@ export class LikeMeEngine {
     const preserveStrength = Math.max(0.5, options?.preserveStrength ?? 1.5);
     let totalLoss = 0;
 
-    // 1. Cross-Entropy Loss & dLogits + dW_head + dXFinalNorm
+    // 1. Cross-Entropy Loss & dLogits + dW_head + dXFinalNorm (single-pass exp + sequential W_head access)
     const dXFinalNorm = new Float32Array(n * dim);
     const dWHead = new Float32Array(this.W_head.length);
+    const dLogitsRow = new Float32Array(vocabCount);
+    const wHead = this.W_head;
+    const vCap = this.vocabCapacity;
+    const smoothOther = 0.03 / Math.max(1, vocabCount - 1);
+    const gradInvActive = gradientScale / activeSteps;
 
     for (let t = startStep; t < numSteps; t++) {
       const target = ids[t + 1];
@@ -2801,28 +2966,38 @@ export class LikeMeEngine {
 
       let maxLogit = -1e9;
       for (let v = 0; v < vocabCount; v++) {
-        if (logits[offset + v] > maxLogit) maxLogit = logits[offset + v];
+        const lv = logits[offset + v];
+        if (lv > maxLogit) maxLogit = lv;
       }
 
       let sumExp = 0;
       for (let v = 0; v < vocabCount; v++) {
-        sumExp += Math.exp(logits[offset + v] - maxLogit);
+        const e = Math.exp(logits[offset + v] - maxLogit);
+        dLogitsRow[v] = e;
+        sumExp += e;
       }
-      const denom = Math.max(1e-9, sumExp);
-      const targetProb = Math.exp(logits[offset + target] - maxLogit) / denom;
+      const invDenom = 1 / Math.max(1e-9, sumExp);
+      const targetProb = dLogitsRow[target] * invDenom;
       totalLoss += -Math.log(Math.max(1e-9, targetProb));
 
-      const xOff = t * dim;
       for (let v = 0; v < vocabCount; v++) {
-        const pv = Math.exp(logits[offset + v] - maxLogit) / denom;
-        const smoothTarget = v === target ? 0.97 : 0.03 / Math.max(1, vocabCount - 1);
-        const dLogit = ((pv - smoothTarget) / activeSteps) * gradientScale;
+        const pv = dLogitsRow[v] * invDenom;
+        const smoothTarget = v === target ? 0.97 : smoothOther;
+        dLogitsRow[v] = (pv - smoothTarget) * gradInvActive;
+      }
 
-        for (let d = 0; d < dim; d++) {
-          const wIdx = d * this.vocabCapacity + v;
-          dWHead[wIdx] += dLogit * xFinalNorm[xOff + d];
-          dXFinalNorm[xOff + d] += dLogit * safeVal(this.W_head, wIdx);
+      const xOff = t * dim;
+      for (let d = 0; d < dim; d++) {
+        const xVal = xFinalNorm[xOff + d];
+        const wBase = d * vCap;
+        let dx = 0;
+        for (let v = 0; v < vocabCount; v++) {
+          const dl = dLogitsRow[v];
+          const wIdx = wBase + v;
+          dWHead[wIdx] += dl * xVal;
+          dx += dl * wHead[wIdx];
         }
+        dXFinalNorm[xOff + d] = dx;
       }
     }
 
@@ -2857,6 +3032,8 @@ export class LikeMeEngine {
       const dM1 = new Float32Array(L.m1.length);
       const dXNorm2 = new Float32Array(n * dim);
       const dLn2 = new Float32Array(dim);
+      const m2 = L.m2;
+      const m1 = L.m1;
 
       // FFN Backward: xOut = xMid + ffnHidden * m2
       for (let t = 0; t < n; t++) {
@@ -2865,23 +3042,24 @@ export class LikeMeEngine {
         for (let h = 0; h < hiddenDim; h++) {
           let dh = 0;
           const hidVal = lc.ffnHidden[tHidOff + h];
+          const m2Base = h * dim;
           for (let d = 0; d < dim; d++) {
             const dy = dX[tDimOff + d];
-            dM2[h * dim + d] += hidVal * dy;
-            dh += dy * safeVal(L.m2, h * dim + d);
+            dM2[m2Base + d] += hidVal * dy;
+            dh += dy * m2[m2Base + d];
           }
           const pre = lc.ffnPre[tHidOff + h];
           const sig = lc.ffnSig[tHidOff + h];
-          const dSiLU = sig * (1 + pre * (1 - sig));
-          dHidden[tHidOff + h] = dh * dSiLU;
+          dHidden[tHidOff + h] = dh * (sig * (1 + pre * (1 - sig)));
         }
         for (let d = 0; d < dim; d++) {
           let dxn2 = 0;
           const xn2 = lc.xNorm2[tDimOff + d];
+          const m1Base = d * hiddenDim;
           for (let h = 0; h < hiddenDim; h++) {
             const dPre = dHidden[tHidOff + h];
-            dM1[d * hiddenDim + h] += xn2 * dPre;
-            dxn2 += dPre * safeVal(L.m1, d * hiddenDim + h);
+            dM1[m1Base + h] += xn2 * dPre;
+            dxn2 += dPre * m1[m1Base + h];
           }
           dXNorm2[tDimOff + d] = dxn2;
         }
@@ -2905,15 +3083,17 @@ export class LikeMeEngine {
       // Wo Backward: xMid = xIn + ctx * Wo
       const dWo = new Float32Array(L.Wo.length);
       const dCtx = new Float32Array(n * dim);
+      const wo = L.Wo;
       for (let t = 0; t < n; t++) {
         const tOff = t * dim;
         for (let j = 0; j < dim; j++) {
           let dc = 0;
           const cVal = lc.ctx[tOff + j];
+          const woBase = j * dim;
           for (let d = 0; d < dim; d++) {
             const dm = dXMid[tOff + d];
-            dWo[j * dim + d] += cVal * dm;
-            dc += dm * safeVal(L.Wo, j * dim + d);
+            dWo[woBase + d] += cVal * dm;
+            dc += dm * wo[woBase + d];
           }
           dCtx[tOff + j] = dc;
         }
@@ -2923,35 +3103,37 @@ export class LikeMeEngine {
       const dQ = new Float32Array(n * dim);
       const dK = new Float32Array(n * dim);
       const dV = new Float32Array(n * dim);
+      const dProbsRow = new Float32Array(n);
 
       for (let h = 0; h < numHeads; h++) {
         const hOff = h * headDim;
         const probBase = h * n * n;
 
         for (let t = 0; t < n; t++) {
-          const dProbsRow = new Float32Array(t + 1);
+          const pRow = probBase + t * n;
+          const tDimH = t * dim + hOff;
           let dotP = 0;
 
           for (let s = 0; s <= t; s++) {
-            const p = lc.attnProbs[probBase + t * n + s];
+            const p = lc.attnProbs[pRow + s];
+            const sDimH = s * dim + hOff;
             let dp = 0;
             for (let d = 0; d < headDim; d++) {
-              const dc = dCtx[t * dim + hOff + d];
-              dp += dc * lc.V[s * dim + hOff + d];
-              dV[s * dim + hOff + d] += p * dc;
+              const dc = dCtx[tDimH + d];
+              dp += dc * lc.V[sDimH + d];
+              dV[sDimH + d] += p * dc;
             }
             dProbsRow[s] = dp;
             dotP += p * dp;
           }
 
           for (let s = 0; s <= t; s++) {
-            const p = lc.attnProbs[probBase + t * n + s];
+            const p = lc.attnProbs[pRow + s];
             const dScore = p * (dProbsRow[s] - dotP) * attnScale;
+            const sDimH = s * dim + hOff;
             for (let d = 0; d < headDim; d++) {
-              dQ[t * dim + hOff + d] +=
-                dScore * lc.K[s * dim + hOff + d];
-              dK[s * dim + hOff + d] +=
-                dScore * lc.Q[t * dim + hOff + d];
+              dQ[tDimH + d] += dScore * lc.K[sDimH + d];
+              dK[sDimH + d] += dScore * lc.Q[tDimH + d];
             }
           }
         }
@@ -2962,24 +3144,25 @@ export class LikeMeEngine {
       const dWk = new Float32Array(L.Wk.length);
       const dWv = new Float32Array(L.Wv.length);
       const dXNorm1 = new Float32Array(n * dim);
+      const wq = L.Wq;
+      const wk = L.Wk;
+      const wv = L.Wv;
 
       for (let t = 0; t < n; t++) {
         const tOff = t * dim;
         for (let j = 0; j < dim; j++) {
           const xVal = lc.xNorm1[tOff + j];
+          const wBase = j * dim;
           let dxn1 = 0;
           for (let d = 0; d < dim; d++) {
-            const wIdx = j * dim + d;
+            const wIdx = wBase + d;
             const dq = dQ[tOff + d];
             const dk = dK[tOff + d];
             const dv = dV[tOff + d];
             dWq[wIdx] += xVal * dq;
             dWk[wIdx] += xVal * dk;
             dWv[wIdx] += xVal * dv;
-            dxn1 +=
-              dq * safeVal(L.Wq, wIdx) +
-              dk * safeVal(L.Wk, wIdx) +
-              dv * safeVal(L.Wv, wIdx);
+            dxn1 += dq * wq[wIdx] + dk * wk[wIdx] + dv * wv[wIdx];
           }
           dXNorm1[tOff + j] = dxn1;
         }
@@ -3226,7 +3409,8 @@ export class LikeMeEngine {
 
   public trainLineWithMethod(
     line: string,
-    method: TrainingMethod = this.trainingMethod
+    method: TrainingMethod = this.trainingMethod,
+    recordTelemetry = true
   ): number {
     this.ensureWeightsInitialized();
     this.trainingMethod = method;
@@ -3248,20 +3432,23 @@ export class LikeMeEngine {
         2
       );
 
+      const hasPhase2 = qW.length > 0 && aW.length > 0 && ids.length >= 3;
       // Phase 1: Self-Supervised Foundation with replay protection
       const baseLoss = this.trainStep(ids, lineTokens, {
         gradientScale: 1.0,
         preserveStrength: 2.8,
+        recordTelemetry: recordTelemetry && !hasPhase2 && !rejectedLine,
       });
 
       // Phase 2: Structured Reasoning SFT alignment on answer segment
       let alignedLoss = baseLoss;
-      if (qW.length > 0 && aW.length > 0 && ids.length >= 3) {
+      if (hasPhase2) {
         const answerStartIdx = Math.min(qW.length, ids.length - 1);
         alignedLoss = this.trainStep(ids, lineTokens, {
           answerStartIdx,
           gradientScale: 1.15,
           preserveStrength: 2.8,
+          recordTelemetry: recordTelemetry && !rejectedLine,
         });
       }
 
@@ -3273,6 +3460,7 @@ export class LikeMeEngine {
           this.trainStep(rejIds, rejTokens, {
             gradientScale: -0.45,
             preserveStrength: 2.5,
+            recordTelemetry,
           });
           this.dpoPairsCount += 1;
         }
@@ -3300,6 +3488,7 @@ export class LikeMeEngine {
       const loss = this.trainStep(ids, lineTokens, {
         answerStartIdx,
         gradientScale: 1.15,
+        recordTelemetry,
       });
       this.lastSelfAction = `التعلم المُراقب (SFT #2): ترتيب الأوزان على السؤال ← الجواب (${aW.length} كلمة جواب · Loss: ${loss.toFixed(3)})`;
       return loss;
@@ -3321,13 +3510,19 @@ export class LikeMeEngine {
         aText,
         2
       );
-      const lossPos = this.trainStep(ids, lineTokens, { gradientScale: 1.35 });
+      const lossPos = this.trainStep(ids, lineTokens, {
+        gradientScale: 1.35,
+        recordTelemetry: recordTelemetry && !explicitRejected,
+      });
 
       if (explicitRejected) {
         const rejTokens = tokenize(explicitRejected).slice(0, this.contextLength);
         const rejIds = this.resolveTokensWithSubwords(rejTokens).knownIds;
         if (rejIds.length >= 2) {
-          this.trainStep(rejIds, rejTokens, { gradientScale: -0.45 });
+          this.trainStep(rejIds, rejTokens, {
+            gradientScale: -0.45,
+            recordTelemetry,
+          });
         }
       }
       this.rlhfFeedbackCount += 1;
@@ -3367,12 +3562,14 @@ export class LikeMeEngine {
 
       const lossDpo = this.trainStep(chosenIds, chosenTokens, {
         gradientScale: dpoWeight,
+        recordTelemetry: recordTelemetry && rejTokens.length < 2,
       });
       if (rejTokens.length >= 2) {
         const rejIds = this.resolveTokensWithSubwords(rejTokens).knownIds;
         if (rejIds.length >= 2) {
           this.trainStep(rejIds, rejTokens, {
             gradientScale: -dpoWeight * 0.55,
+            recordTelemetry,
           });
         }
       }
@@ -3397,6 +3594,7 @@ export class LikeMeEngine {
       const lossOnline = this.trainStep(ids, lineTokens, {
         gradientScale: 0.95,
         preserveStrength: 2.6,
+        recordTelemetry,
       });
       this.lastSelfAction = `التعلم المستمر (Online #5): تحديث فوري للروابط مع حفظ الأوزان السابقة (${lineTokens.length} كلمة · Loss: ${lossOnline.toFixed(3)})`;
       return lossOnline;
@@ -3416,7 +3614,7 @@ export class LikeMeEngine {
       1
     );
 
-    const loss = this.trainStep(ids, lineTokens);
+    const loss = this.trainStep(ids, lineTokens, { recordTelemetry });
     this.lastSelfAction =
       this.wordRepetitionMode === 'unique'
         ? `التعلم الذاتي (#1 · ${this.layersCount} طبقات × ${this.numHeads} رؤوس · بُعد ${this.dim}) لـ ${lineTokens.length} كلمة بدون تكرار — Loss: ${loss.toFixed(3)}`
@@ -5049,6 +5247,7 @@ export class LikeMeEngine {
       'النموذج فارغ (0 وزن) — يبدأ التعرّف الذاتي والتطوير بعد أول تدريب';
     this.trans = {};
     this.examples = [];
+    this.exampleKeyMap.clear();
   }
 
   public serializeState(): SerializedEngineState {
@@ -5153,38 +5352,38 @@ export class LikeMeEngine {
     this.wordHits = [...state.wordHits];
     this.trans = state.trans;
     this.examples = state.examples;
+    this.rebuildExampleIndex();
 
     if (state.layers.length > 0 || state.vocab.length > 0) {
+      const setTrimmed = (dst: Float32Array, src: Float32Array | number[]) => {
+        if (src.length === 0) return;
+        if (src instanceof Float32Array) {
+          dst.set(src.length > dst.length ? src.subarray(0, dst.length) : src);
+        } else {
+          dst.set(src.length > dst.length ? src.slice(0, dst.length) : src);
+        }
+      };
+
       this.ensureWeightsInitialized();
       if (state.vocabCapacity > this.vocabCapacity) {
         this.ensureCapacity(state.vocabCapacity - 1);
       }
-      if (state.W_emb.length > 0) {
-        this.W_emb.set(state.W_emb.slice(0, this.W_emb.length));
-      }
-      if (state.W_pos.length > 0) {
-        this.W_pos.set(state.W_pos.slice(0, this.W_pos.length));
-      }
-      if (state.W_head.length > 0) {
-        this.W_head.set(state.W_head.slice(0, this.W_head.length));
-      }
-      if (state.lnFinal.length > 0) {
-        this.lnFinal.set(state.lnFinal.slice(0, this.lnFinal.length));
-      }
-      if (state.W_subword.length > 0) {
-        this.W_subword.set(state.W_subword.slice(0, this.W_subword.length));
-      }
+      setTrimmed(this.W_emb, state.W_emb);
+      setTrimmed(this.W_pos, state.W_pos);
+      setTrimmed(this.W_head, state.W_head);
+      setTrimmed(this.lnFinal, state.lnFinal);
+      setTrimmed(this.W_subword, state.W_subword);
       state.layers.forEach((sl, idx) => {
         const target = this.layers[idx];
         if (!target) return;
-        target.Wq.set(sl.Wq.slice(0, target.Wq.length));
-        target.Wk.set(sl.Wk.slice(0, target.Wk.length));
-        target.Wv.set(sl.Wv.slice(0, target.Wv.length));
-        target.Wo.set(sl.Wo.slice(0, target.Wo.length));
-        target.m1.set(sl.m1.slice(0, target.m1.length));
-        target.m2.set(sl.m2.slice(0, target.m2.length));
-        target.ln1.set(sl.ln1.slice(0, target.ln1.length));
-        target.ln2.set(sl.ln2.slice(0, target.ln2.length));
+        setTrimmed(target.Wq, sl.Wq);
+        setTrimmed(target.Wk, sl.Wk);
+        setTrimmed(target.Wv, sl.Wv);
+        setTrimmed(target.Wo, sl.Wo);
+        setTrimmed(target.m1, sl.m1);
+        setTrimmed(target.m2, sl.m2);
+        setTrimmed(target.ln1, sl.ln1);
+        setTrimmed(target.ln2, sl.ln2);
       });
       this.wordExtraSlots = state.wordExtraSlots.map((entries) => new Map(entries));
       while (this.wordExtraSlots.length < this.vocab.length) {
@@ -5598,6 +5797,457 @@ export class LikeMeEngine {
     return zip.generateAsync({ type: 'blob' });
   }
 
+  public buildDiskWarehouseFiles(
+    persona: string,
+    memory: Array<{ role: 'user' | 'ai'; text: string }>,
+    warehouseFormat: WarehouseFormatId = 'gemini4_hydrogen'
+  ): {
+    textFiles: Record<string, string>;
+    binaryFilesBase64: Record<string, string>;
+  } {
+    const snapshot = this.getSnapshot(memory.length);
+    const stats = snapshot.warehouseStats;
+    const selfReport = snapshot.selfReport;
+    const vocabCount = this.vocab.length;
+    const isGemini4Warehouse = warehouseFormat === 'gemini4_hydrogen';
+    const savedAt = new Date().toISOString();
+
+    const textFiles: Record<string, string> = {};
+    const binaryFilesBase64: Record<string, string> = {};
+
+    // 1. config.json
+    textFiles['config.json'] = JSON.stringify(
+      {
+        project_name: isGemini4Warehouse
+          ? 'gemini4-hydrogen-warehouse'
+          : 'مشروع-50000',
+        warehouse_format: warehouseFormat,
+        arch: isGemini4Warehouse
+          ? 'gemini4-hydrogen-neural-v3'
+          : 'like-me-neural-v2',
+        version: isGemini4Warehouse
+          ? '3.0.0-gemini4-disk-warehouse'
+          : '2.5.0-sparse-disk-warehouse',
+        vocab_size: vocabCount,
+        slots: this.slots,
+        dim: this.dim,
+        context: this.contextLength,
+        layers: this.layersCount,
+        num_heads: this.numHeads,
+        hidden_dim: this.hiddenDim,
+        subword_buckets: this.subwordBuckets,
+        word_repetition_mode: this.wordRepetitionMode,
+        max_repeats_per_word: this.maxRepeatsPerWord,
+        training_method: this.trainingMethod,
+        online_learning_enabled: this.onlineLearningEnabled,
+        strict_grounding_enabled: this.strictGroundingEnabled,
+        total_train: this.totalTrain,
+        total_weights: snapshot.totalWeights,
+        repeated_word_updates: this.repeatedWordUpdates,
+        evolution_cycles: this.evolutionCycles,
+        rlhf_feedback_count: this.rlhfFeedbackCount,
+        dpo_pairs_count: this.dpoPairsCount,
+        rounds: this.rounds,
+        saved_at: savedAt,
+      },
+      null,
+      2
+    );
+
+    // 2. vocab.json
+    const wordToId: Record<string, number> = {};
+    for (let i = 0; i < vocabCount; i++) {
+      wordToId[this.vocab[i]] = i;
+    }
+    textFiles['vocab.json'] = JSON.stringify({
+      vocab_count: vocabCount,
+      word_to_id: wordToId,
+      id_to_word: this.vocab,
+      token_base_words: this.tokenBaseWords,
+      variant_context_sigs: this.variantContextSigs,
+      word_hits: this.wordHits,
+    });
+
+    // 3. /weights/ -> sparse JSON + meta + fast Float32 tensors.bin & manifest
+    const entries: Array<Array<[number, number]>> = new Array(vocabCount);
+    let storedSparse = 0;
+    let prunedWeak = 0;
+    for (let wId = 0; wId < vocabCount; wId++) {
+      const slotMap = this.wordExtraSlots[wId];
+      if (!slotMap || slotMap.size === 0) {
+        entries[wId] = [];
+        continue;
+      }
+      const list: Array<[number, number]> = [];
+      for (const [slotIdx, val] of slotMap.entries()) {
+        if (Math.abs(val) >= SPARSE_PRUNE_THRESHOLD) {
+          list.push([slotIdx, val]);
+          storedSparse += 1;
+        } else {
+          prunedWeak += 1;
+        }
+      }
+      entries[wId] = list;
+    }
+
+    textFiles['weights/weights_sparse.json'] = JSON.stringify({
+      format: 'sparse_coo_entries_v1',
+      prune_threshold: SPARSE_PRUNE_THRESHOLD,
+      vocab_capacity: this.vocabCapacity,
+      adam_step_count: this.adamStepCount,
+      entries,
+    });
+
+    textFiles['weights/weights_meta.json'] = JSON.stringify(
+      {
+        format: 'binary_f32_tensors_plus_sparse_entries',
+        prune_threshold: SPARSE_PRUNE_THRESHOLD,
+        stored_sparse_weights: storedSparse,
+        stored_embedding_weights: vocabCount * this.dim,
+        pruned_weak_weights: prunedWeak,
+        dense_matrix_cells: stats.denseEquivalentCount,
+        estimated_sparse_bytes: stats.estimatedSparseBytes,
+        estimated_dense_bytes: stats.estimatedDenseBytes,
+      },
+      null,
+      2
+    );
+
+    const tensorSources: Array<{ key: string; arr: Float32Array }> = [
+      { key: 'W_emb', arr: this.W_emb },
+      { key: 'W_pos', arr: this.W_pos },
+      { key: 'W_head', arr: this.W_head },
+      { key: 'lnFinal', arr: this.lnFinal },
+      { key: 'W_subword', arr: this.W_subword },
+    ];
+    for (let i = 0; i < this.layers.length; i++) {
+      const l = this.layers[i];
+      tensorSources.push(
+        { key: `layer.${i}.Wq`, arr: l.Wq },
+        { key: `layer.${i}.Wk`, arr: l.Wk },
+        { key: `layer.${i}.Wv`, arr: l.Wv },
+        { key: `layer.${i}.Wo`, arr: l.Wo },
+        { key: `layer.${i}.m1`, arr: l.m1 },
+        { key: `layer.${i}.m2`, arr: l.m2 },
+        { key: `layer.${i}.ln1`, arr: l.ln1 },
+        { key: `layer.${i}.ln2`, arr: l.ln2 }
+      );
+    }
+
+    let totalTensorFloats = 0;
+    for (const s of tensorSources) totalTensorFloats += s.arr.length;
+    const packedFloats = new Float32Array(totalTensorFloats);
+    const slices: Array<{ key: string; offsetBytes: number; length: number }> = [];
+    let floatOffset = 0;
+    for (const s of tensorSources) {
+      if (s.arr.length > 0) {
+        packedFloats.set(s.arr, floatOffset);
+      }
+      slices.push({
+        key: s.key,
+        offsetBytes: floatOffset * 4,
+        length: s.arr.length,
+      });
+      floatOffset += s.arr.length;
+    }
+
+    textFiles['weights/tensors_manifest.json'] = JSON.stringify(
+      {
+        layersCount: this.layers.length,
+        totalBytes: packedFloats.byteLength,
+        slices,
+      },
+      null,
+      2
+    );
+    binaryFilesBase64['weights/tensors.bin'] = uint8ToBase64(
+      new Uint8Array(packedFloats.buffer, packedFloats.byteOffset, packedFloats.byteLength)
+    );
+
+    // 4. /vector/ -> vectors.npy + vector_index.faiss
+    const embMatrix = new Float32Array(Math.max(0, vocabCount * this.dim));
+    const norms = new Float32Array(vocabCount);
+    for (let i = 0; i < vocabCount; i++) {
+      let sqSum = 0;
+      const base = i * this.dim;
+      for (let d = 0; d < this.dim; d++) {
+        const val = this.W_emb[base + d] || 0;
+        embMatrix[base + d] = val;
+        sqSum += val * val;
+      }
+      norms[i] = Math.sqrt(sqSum);
+    }
+    binaryFilesBase64['vector/vectors.npy'] = uint8ToBase64(
+      encodeNpy(embMatrix, [vocabCount, this.dim])
+    );
+
+    const faissHeader = new TextEncoder().encode(
+      `FAISS_LIKE_ME_V1\nmetric=COSINE\nntotal=${vocabCount}\nd=${this.dim}\n---\n`
+    );
+    const normVectors = new Float32Array(embMatrix.length);
+    for (let i = 0; i < vocabCount; i++) {
+      const invN = norms[i] > 1e-8 ? 1 / norms[i] : 0;
+      const base = i * this.dim;
+      for (let d = 0; d < this.dim; d++) {
+        normVectors[base + d] = embMatrix[base + d] * invN;
+      }
+    }
+    const faissBuf = new Uint8Array(faissHeader.length + normVectors.byteLength);
+    faissBuf.set(faissHeader, 0);
+    faissBuf.set(
+      new Uint8Array(normVectors.buffer, normVectors.byteOffset, normVectors.byteLength),
+      faissHeader.length
+    );
+    binaryFilesBase64['vector/vector_index.faiss'] = uint8ToBase64(faissBuf);
+
+    // 5. /graph/ -> graph_nodes.csv + graph_edges.csv + transitions.json
+    const nodeLines = ['id,word,type,hits,active_slots'];
+    for (let i = 0; i < vocabCount; i++) {
+      const word = this.vocab[i];
+      const base = this.tokenBaseWords[i] || word;
+      const hits = this.wordHits[i] ?? 1;
+      const activeSlots = Math.min(this.dim, this.slots) + (this.wordExtraSlots[i]?.size ?? 0);
+      const nodeType = /\d/.test(base) ? 'metric_entity' : base.length <= 2 ? 'particle' : 'concept';
+      nodeLines.push(
+        [csvCell(i), csvCell(word), csvCell(nodeType), csvCell(hits), csvCell(activeSlots)].join(',')
+      );
+    }
+    textFiles['graph/graph_nodes.csv'] = nodeLines.join('\n');
+
+    let maxTransWeight = 1;
+    for (const src of Object.keys(this.trans)) {
+      const targets = this.trans[src];
+      for (const dst of Object.keys(targets)) {
+        if (targets[dst] > maxTransWeight) maxTransWeight = targets[dst];
+      }
+    }
+    const edgeLines = ['source,target,relation,weight'];
+    for (const src of Object.keys(this.trans)) {
+      const targets = this.trans[src];
+      for (const dst of Object.keys(targets)) {
+        const rawW = targets[dst];
+        const normW = Math.max(0.05, Math.min(1, rawW / maxTransWeight));
+        if (normW >= SPARSE_PRUNE_THRESHOLD) {
+          edgeLines.push(
+            [csvCell(src), csvCell(dst), csvCell('co_occurs'), csvCell(normW.toFixed(4))].join(',')
+          );
+        }
+      }
+    }
+    textFiles['graph/graph_edges.csv'] = edgeLines.join('\n');
+    textFiles['graph/transitions.json'] = JSON.stringify(this.trans);
+
+    // 6. /rag/ -> docs/ + rag_index.json
+    const qaTextLines = this.examples.map((ex, idx) =>
+      `[${idx + 1}] ${ex.qText ? `Q: ${ex.qText} | ` : ''}A: ${ex.aText} (weight=${ex.weight})`
+    );
+    textFiles['rag/docs/knowledge-corpus.txt'] =
+      qaTextLines.length > 0 ? qaTextLines.join('\n') : 'No trained knowledge units yet.';
+    textFiles['rag/docs/examples-store.json'] = JSON.stringify(this.examples);
+    textFiles['rag/docs/self-evolution-report.json'] = JSON.stringify(selfReport, null, 2);
+    textFiles['rag/rag_index.json'] = JSON.stringify(
+      {
+        version: '1.0',
+        total_documents: 3,
+        total_examples: this.examples.length,
+        top_keywords: selfReport.topWords.map((w) => w.word),
+      },
+      null,
+      2
+    );
+
+    // 7. /cache/ -> kv_cache.bin + memory.json
+    const flatAttn: number[] = [...this.lastTelemetry.layerEnergies];
+    for (const row of this.lastTelemetry.attentionMatrix) {
+      for (const v of row) flatAttn.push(v);
+    }
+    const kvBytes = new Uint8Array(flatAttn.length * 4 + 8);
+    const kvView = new DataView(kvBytes.buffer);
+    kvView.setInt32(0, this.lastTelemetry.attentionMatrix.length, true);
+    kvView.setInt32(4, this.lastTelemetry.layerEnergies.length, true);
+    for (let i = 0; i < flatAttn.length; i++) {
+      kvView.setFloat32(8 + i * 4, flatAttn[i], true);
+    }
+    binaryFilesBase64['cache/kv_cache.bin'] = uint8ToBase64(kvBytes);
+
+    textFiles['cache/memory.json'] = JSON.stringify(
+      {
+        persona,
+        memory,
+        learning_gaps: this.learningGaps,
+        last_self_action: this.lastSelfAction,
+        online_learning_enabled: this.onlineLearningEnabled,
+        rlhf_feedback_count: this.rlhfFeedbackCount,
+        dpo_pairs_count: this.dpoPairsCount,
+        saved_at: savedAt,
+      },
+      null,
+      2
+    );
+
+    // 8. /training/ -> shards + replay + checkpoint_manifest
+    textFiles['training/curriculum_shards.jsonl'] =
+      this.examples
+        .map((ex, idx) =>
+          JSON.stringify({
+            shard_id: `shard-${String(idx + 1).padStart(4, '0')}`,
+            stage: ex.qText ? 'sft_reasoning' : 'self_supervised',
+            prompt: ex.qText || null,
+            response: ex.aText,
+            weight: ex.weight,
+            tokens: ex.qWords.length + ex.aWords.length,
+          })
+        )
+        .join('\n') || '{"shard_id":"shard-0000","stage":"empty","tokens":0}';
+
+    textFiles['training/preference_pairs.jsonl'] = this.examples
+      .filter((ex) => ex.weight >= 2)
+      .slice(0, 120)
+      .map((ex, idx) =>
+        JSON.stringify({
+          pair_id: idx + 1,
+          prompt: ex.qText,
+          chosen: ex.aText,
+          margin_weight: ex.weight,
+          alignment_source: 'gemini4_curriculum',
+        })
+      )
+      .join('\n');
+
+    textFiles['training/replay_buffer.json'] = JSON.stringify(
+      {
+        strategy: 'prioritized_anti_forgetting',
+        replay_count: stats.replayBufferCount,
+        learning_gaps: this.learningGaps,
+        prioritized_lines: this.getGemini4ReplaySamples(50),
+      },
+      null,
+      2
+    );
+
+    textFiles['training/checkpoint_manifest.json'] = JSON.stringify(
+      {
+        warehouse_profile: warehouseFormat,
+        optimizer: 'AdamW',
+        beta1: ADAM_BETA1,
+        beta2: ADAM_BETA2,
+        weight_decay: WEIGHT_DECAY,
+        adam_steps: this.adamStepCount,
+        training_method: this.trainingMethod,
+        auto_evolve_enabled: this.autoEvolveEnabled,
+        strict_grounding_enabled: this.strictGroundingEnabled,
+        online_learning_enabled: this.onlineLearningEnabled,
+        loss_history: this.lossHistory.slice(-120),
+        saved_at: savedAt,
+      },
+      null,
+      2
+    );
+
+    textFiles['README.md'] = `# Local Disk Neural Warehouse (src/warehouse)
+
+Stored locally next to the TypeScript source files inside \`src/warehouse/\`.
+- \`config.json\` & \`vocab.json\` — Architecture (${this.layersCount}×${this.dim}), ${vocabCount} tokens
+- \`weights/tensors.bin\` & \`weights_sparse.json\` — Binary Float32 weights + sparse word slots (${storedSparse} non-zero)
+- \`vector/vectors.npy\` & \`vector_index.faiss\` — Semantic vectors (${vocabCount} × ${this.dim})
+- \`graph/graph_nodes.csv\`, \`graph_edges.csv\` & \`transitions.json\` — Semantic knowledge graph
+- \`rag/docs/\` & \`training/\` — Knowledge corpus, curriculum shards, replay buffer & checkpoints
+- \`cache/kv_cache.bin\` & \`cache/memory.json\` — Session memory & KV attention cache
+`;
+
+    return { textFiles, binaryFilesBase64 };
+  }
+
+  public buildDiskTrainingFiles(
+    trainText: string,
+    config: TrainingDiskConfig
+  ): Record<string, string> {
+    const savedAt = config.savedAt || new Date().toISOString();
+    const files: Record<string, string> = {};
+
+    files['corpus.txt'] = trainText;
+
+    files['training_config.json'] = JSON.stringify(
+      {
+        ...config,
+        savedAt,
+        architecture: {
+          dim: this.dim,
+          numHeads: this.numHeads,
+          layersCount: this.layersCount,
+          hiddenDim: this.hiddenDim,
+          contextLength: this.contextLength,
+          subwordBuckets: this.subwordBuckets,
+        },
+        autoEvolveEnabled: this.autoEvolveEnabled,
+        strictGroundingEnabled: this.strictGroundingEnabled,
+      },
+      null,
+      2
+    );
+
+    if (this.examples.length > 0) {
+      files['curriculum_shards.jsonl'] = this.examples
+        .map((ex, idx) =>
+          JSON.stringify({
+            shard_id: `shard-${String(idx + 1).padStart(4, '0')}`,
+            stage: ex.qText ? 'sft_reasoning' : 'self_supervised',
+            prompt: ex.qText || null,
+            response: ex.aText,
+            weight: ex.weight,
+            tokens: ex.qWords.length + ex.aWords.length,
+          })
+        )
+        .join('\n');
+
+      const prefPairs = this.examples
+        .filter((ex) => ex.weight >= 2)
+        .slice(0, 200)
+        .map((ex, idx) =>
+          JSON.stringify({
+            pair_id: idx + 1,
+            prompt: ex.qText,
+            chosen: ex.aText,
+            margin_weight: ex.weight,
+            alignment_source: 'gemini4_curriculum',
+          })
+        )
+        .join('\n');
+      if (prefPairs) {
+        files['preference_pairs.jsonl'] = prefPairs;
+      }
+
+      files['replay_buffer.json'] = JSON.stringify(
+        {
+          strategy: 'prioritized_anti_forgetting',
+          learning_gaps: this.learningGaps,
+          prioritized_lines: this.getGemini4ReplaySamples(60),
+          saved_at: savedAt,
+        },
+        null,
+        2
+      );
+    }
+
+    files['training_history.json'] = JSON.stringify(
+      {
+        total_train_steps: this.totalTrain,
+        repeated_word_updates: this.repeatedWordUpdates,
+        evolution_cycles: this.evolutionCycles,
+        vocab_count: this.vocab.length,
+        examples_count: this.examples.length,
+        rlhf_feedback_count: this.rlhfFeedbackCount,
+        dpo_pairs_count: this.dpoPairsCount,
+        loss_history: this.lossHistory.slice(-120),
+        saved_at: savedAt,
+      },
+      null,
+      2
+    );
+
+    return files;
+  }
+
   public applyImportedModel(
     modelData: Partial<ExportedModelJson> & {
       training_method?: TrainingMethod;
@@ -5698,6 +6348,7 @@ export class LikeMeEngine {
 
     if (Array.isArray(modelData.examples)) {
       this.examples = modelData.examples;
+      this.rebuildExampleIndex();
     }
 
     if (modelData.trans && typeof modelData.trans === 'object') {
@@ -5829,161 +6480,211 @@ export class LikeMeEngine {
   }
 }
 
-export async function parseImportedModelFile(file: File): Promise<{
+export type ParsedImportedModelResult = {
   modelData: Partial<ExportedModelJson> & {
     training_method?: TrainingMethod;
     online_learning_enabled?: boolean;
+    strict_grounding_enabled?: boolean;
     rlhf_feedback_count?: number;
     dpo_pairs_count?: number;
     learning_gaps?: string[];
   };
   weightsData?: Partial<ExportedWeightsJson>;
-}> {
-  if (file.name.toLowerCase().endsWith('.zip')) {
-    const zip = await JSZip.loadAsync(file);
+};
 
-    // 1. Check new Sparse Warehouse format (config.json + vocab.json + weights/weights_sparse.npz ...)
-    const configFile = zip.file('config.json');
-    const vocabFile = zip.file('vocab.json');
-    if (configFile && vocabFile) {
-      const cfg = JSON.parse(await configFile.async('string'));
-      const voc = JSON.parse(await vocabFile.async('string'));
-      const vocabList: string[] = Array.isArray(voc.id_to_word)
-        ? voc.id_to_word
-        : Object.keys(voc.word_to_id || {});
+export async function parseImportedZipArchive(
+  data: File | ArrayBuffer | Uint8Array
+): Promise<ParsedImportedModelResult> {
+  const zip = await JSZip.loadAsync(data);
 
-      // Step 3: Load weights/weights_sparse.npz + transformer_core.json
-      const weightsData: Partial<ExportedWeightsJson> = {};
-      const sparseFile = zip.file('weights/weights_sparse.npz');
-      if (sparseFile) {
-        const npzBytes = await sparseFile.async('uint8array');
-        const npz = await JSZip.loadAsync(npzBytes);
-        const rowNpy = npz.file('row.npy');
-        const colNpy = npz.file('col.npy');
-        const dataNpy = npz.file('data.npy');
-        if (rowNpy && colNpy && dataNpy) {
-          const rows = decodeNpy(await rowNpy.async('uint8array')).i32 ?? new Int32Array(0);
-          const cols = decodeNpy(await colNpy.async('uint8array')).i32 ?? new Int32Array(0);
-          const vals = decodeNpy(await dataNpy.async('uint8array')).f32 ?? new Float32Array(0);
-          const extraSlots: Array<Array<[number, number]>> = Array.from(
-            { length: vocabList.length },
-            () => []
-          );
-          const count = Math.min(rows.length, cols.length, vals.length);
-          for (let i = 0; i < count; i++) {
-            const r = rows[i];
-            if (r >= 0 && r < extraSlots.length) {
-              extraSlots[r].push([cols[i], vals[i]]);
-            }
+  // 1. Check Sparse Warehouse format (config.json + vocab.json + weights/weights_sparse.npz ...)
+  const configFile = zip.file('config.json');
+  const vocabFile = zip.file('vocab.json');
+  if (configFile && vocabFile) {
+    const cfg = JSON.parse(await configFile.async('string'));
+    const voc = JSON.parse(await vocabFile.async('string'));
+    const vocabList: string[] = Array.isArray(voc.id_to_word)
+      ? voc.id_to_word
+      : Object.keys(voc.word_to_id || {});
+
+    // Step 3: Load weights/weights_sparse.npz + transformer_core.json
+    const weightsData: Partial<ExportedWeightsJson> = {};
+    const sparseFile = zip.file('weights/weights_sparse.npz');
+    if (sparseFile) {
+      const npzBytes = await sparseFile.async('uint8array');
+      const npz = await JSZip.loadAsync(npzBytes);
+      const rowNpy = npz.file('row.npy');
+      const colNpy = npz.file('col.npy');
+      const dataNpy = npz.file('data.npy');
+      if (rowNpy && colNpy && dataNpy) {
+        const rows = decodeNpy(await rowNpy.async('uint8array')).i32 ?? new Int32Array(0);
+        const cols = decodeNpy(await colNpy.async('uint8array')).i32 ?? new Int32Array(0);
+        const vals = decodeNpy(await dataNpy.async('uint8array')).f32 ?? new Float32Array(0);
+        const extraSlots: Array<Array<[number, number]>> = Array.from(
+          { length: vocabList.length },
+          () => []
+        );
+        const count = Math.min(rows.length, cols.length, vals.length);
+        for (let i = 0; i < count; i++) {
+          const r = rows[i];
+          if (r >= 0 && r < extraSlots.length) {
+            extraSlots[r].push([cols[i], vals[i]]);
           }
-          weightsData.word_extra_slots = extraSlots;
         }
+        weightsData.word_extra_slots = extraSlots;
       }
-
-      const coreFile = zip.file('weights/transformer_core.json');
-      if (coreFile) {
-        const core = JSON.parse(await coreFile.async('string'));
-        weightsData.W_pos = core.W_pos;
-        weightsData.W_head = core.W_head;
-        weightsData.ln_final = core.ln_final;
-        weightsData.W_subword = core.W_subword;
-        weightsData.layers = core.layers;
-      }
-
-      // Step 4: Load vector/vectors.npy
-      const vectorsFile = zip.file('vector/vectors.npy');
-      if (vectorsFile) {
-        const vecDecoded = decodeNpy(await vectorsFile.async('uint8array'));
-        if (vecDecoded.f32) {
-          weightsData.W_emb = Array.from(vecDecoded.f32);
-        }
-      }
-
-      // Step 5: Load graph/graph_edges.csv
-      const trans: TransitionMap = {};
-      const edgesFile = zip.file('graph/graph_edges.csv');
-      if (edgesFile) {
-        const edgeCsv = await edgesFile.async('string');
-        const lines = edgeCsv.split(/\r?\n/).slice(1);
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          const [src, dst, , wStr] = parseCsvLine(line);
-          if (!src || !dst) continue;
-          if (!trans[src]) trans[src] = {};
-          const parsedW = Number(wStr);
-          trans[src][dst] = Number.isFinite(parsedW) && parsedW > 0 ? Math.max(1, Math.round(parsedW * 10)) : 1;
-        }
-      }
-
-      // Step 6: Load rag/docs/examples-store.json
-      let examples: LearnedExample[] = [];
-      const exFile = zip.file('rag/docs/examples-store.json');
-      if (exFile) {
-        examples = JSON.parse(await exFile.async('string')) as LearnedExample[];
-      }
-
-      // Step 7: Load cache/memory.json
-      let persona: string | undefined;
-      let memory: Array<{ role: 'user' | 'ai'; text: string }> | undefined;
-      let learningGaps: string[] | undefined;
-      const memFile = zip.file('cache/memory.json');
-      if (memFile) {
-        const memJson = JSON.parse(await memFile.async('string'));
-        persona = memJson.persona;
-        memory = memJson.memory;
-        learningGaps = memJson.learning_gaps;
-      }
-
-      const modelData = {
-        arch: cfg.arch,
-        vocab_size: cfg.slots,
-        slots: cfg.slots,
-        dim: cfg.dim,
-        context: cfg.context,
-        layers: cfg.layers,
-        num_heads: cfg.num_heads,
-        hidden_dim: cfg.hidden_dim,
-        subword_buckets: cfg.subword_buckets,
-        vocab: vocabList,
-        token_base_words: voc.token_base_words,
-        word_repetition_mode: cfg.word_repetition_mode,
-        max_repeats_per_word: cfg.max_repeats_per_word,
-        training_method: cfg.training_method,
-        online_learning_enabled: cfg.online_learning_enabled,
-        strict_grounding_enabled: cfg.strict_grounding_enabled,
-        rlhf_feedback_count: cfg.rlhf_feedback_count,
-        dpo_pairs_count: cfg.dpo_pairs_count,
-        total_train: cfg.total_train,
-        total_weights: cfg.total_weights,
-        repeated_word_updates: cfg.repeated_word_updates,
-        evolution_cycles: cfg.evolution_cycles,
-        rounds: cfg.rounds,
-        examples,
-        trans,
-        persona,
-        memory,
-        learning_gaps: learningGaps,
-      };
-      return { modelData, weightsData };
     }
 
-    // 2. Fallback: Legacy model.json + weights.json ZIP
-    const modelFile = zip.file('model.json');
-    if (!modelFile) {
-      throw new Error('ملف ZIP لا يحتوي على config.json أو model.json');
+    const coreFile = zip.file('weights/transformer_core.json');
+    if (coreFile) {
+      const core = JSON.parse(await coreFile.async('string'));
+      weightsData.W_pos = core.W_pos;
+      weightsData.W_head = core.W_head;
+      weightsData.ln_final = core.ln_final;
+      weightsData.W_subword = core.W_subword;
+      weightsData.layers = core.layers;
     }
-    const modelText = await modelFile.async('string');
-    const modelData = JSON.parse(modelText) as Partial<ExportedModelJson>;
-    let weightsData: Partial<ExportedWeightsJson> | undefined;
-    const weightsFile = zip.file('weights.json');
-    if (weightsFile) {
-      const weightsText = await weightsFile.async('string');
-      weightsData = JSON.parse(weightsText) as Partial<ExportedWeightsJson>;
+
+    // Step 4: Load vector/vectors.npy
+    const vectorsFile = zip.file('vector/vectors.npy');
+    if (vectorsFile) {
+      const vecDecoded = decodeNpy(await vectorsFile.async('uint8array'));
+      if (vecDecoded.f32) {
+        weightsData.W_emb = Array.from(vecDecoded.f32);
+      }
     }
+
+    // Step 5: Load graph/graph_edges.csv
+    const trans: TransitionMap = {};
+    const edgesFile = zip.file('graph/graph_edges.csv');
+    if (edgesFile) {
+      const edgeCsv = await edgesFile.async('string');
+      const lines = edgeCsv.split(/\r?\n/).slice(1);
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const [src, dst, , wStr] = parseCsvLine(line);
+        if (!src || !dst) continue;
+        if (!trans[src]) trans[src] = {};
+        const parsedW = Number(wStr);
+        trans[src][dst] = Number.isFinite(parsedW) && parsedW > 0 ? Math.max(1, Math.round(parsedW * 10)) : 1;
+      }
+    }
+
+    // Step 6: Load rag/docs/examples-store.json
+    let examples: LearnedExample[] = [];
+    const exFile = zip.file('rag/docs/examples-store.json');
+    if (exFile) {
+      examples = JSON.parse(await exFile.async('string')) as LearnedExample[];
+    }
+
+    // Step 7: Load cache/memory.json
+    let persona: string | undefined;
+    let memory: Array<{ role: 'user' | 'ai'; text: string }> | undefined;
+    let learningGaps: string[] | undefined;
+    const memFile = zip.file('cache/memory.json');
+    if (memFile) {
+      const memJson = JSON.parse(await memFile.async('string'));
+      persona = memJson.persona;
+      memory = memJson.memory;
+      learningGaps = memJson.learning_gaps;
+    }
+
+    const modelData = {
+      arch: cfg.arch,
+      vocab_size: cfg.slots,
+      slots: cfg.slots,
+      dim: cfg.dim,
+      context: cfg.context,
+      layers: cfg.layers,
+      num_heads: cfg.num_heads,
+      hidden_dim: cfg.hidden_dim,
+      subword_buckets: cfg.subword_buckets,
+      vocab: vocabList,
+      token_base_words: voc.token_base_words,
+      word_repetition_mode: cfg.word_repetition_mode,
+      max_repeats_per_word: cfg.max_repeats_per_word,
+      training_method: cfg.training_method,
+      online_learning_enabled: cfg.online_learning_enabled,
+      strict_grounding_enabled: cfg.strict_grounding_enabled,
+      rlhf_feedback_count: cfg.rlhf_feedback_count,
+      dpo_pairs_count: cfg.dpo_pairs_count,
+      total_train: cfg.total_train,
+      total_weights: cfg.total_weights,
+      repeated_word_updates: cfg.repeated_word_updates,
+      evolution_cycles: cfg.evolution_cycles,
+      rounds: cfg.rounds,
+      examples,
+      trans,
+      persona,
+      memory,
+      learning_gaps: learningGaps,
+    };
     return { modelData, weightsData };
+  }
+
+  // 2. Fallback: Legacy model.json + weights.json ZIP
+  const modelFile = zip.file('model.json');
+  if (!modelFile) {
+    throw new Error('ملف ZIP لا يحتوي على config.json أو model.json');
+  }
+  const modelText = await modelFile.async('string');
+  const modelData = JSON.parse(modelText) as Partial<ExportedModelJson>;
+  let weightsData: Partial<ExportedWeightsJson> | undefined;
+  const weightsFile = zip.file('weights.json');
+  if (weightsFile) {
+    const weightsText = await weightsFile.async('string');
+    weightsData = JSON.parse(weightsText) as Partial<ExportedWeightsJson>;
+  }
+  return { modelData, weightsData };
+}
+
+export async function parseImportedModelFile(
+  file: File
+): Promise<ParsedImportedModelResult> {
+  if (file.name.toLowerCase().endsWith('.zip')) {
+    return parseImportedZipArchive(file);
   }
 
   const text = await file.text();
   const parsed = JSON.parse(text) as Partial<ExportedModelJson>;
   return { modelData: parsed };
 }
+
+export function generateModelMarkdownBlueprint(profileId = 'gemini4_hydrogen'): string {
+  const profile = MODEL_AUTO_PROFILES.find((p) => p.id === profileId) || MODEL_AUTO_PROFILES[3];
+  return `# Model Architecture Blueprint: ${profile.label} (${profile.id})
+
+## 1. Executive Summary & Overview
+- **Template ID:** \`${profile.id}\`
+- **Model Name / Subtitle:** ${profile.subtitle}
+- **Description:** ${profile.description}
+- **Target Persona:** \`${profile.persona || 'Default AI Assistant'}\`
+
+## 2. Neural Network Architecture Configuration
+- **Embedding Dimensions (dim):** \`${profile.architecture.dim}\`
+- **Transformer Attention Heads (numHeads):** \`${profile.architecture.numHeads}\`
+- **Transformer Layers (layersCount):** \`${profile.architecture.layersCount}\`
+- **Hidden MLP Dimension (hiddenDim):** \`${profile.architecture.hiddenDim}\`
+- **Context Length Window:** \`${profile.architecture.contextLength}\` tokens
+- **Subword Buckets / Roots:** \`${profile.architecture.subwordBuckets}\`
+
+## 3. Vocabulary & Slot Capacity
+- **Vocabulary Slot Capacity (slots):** \`${profile.slots.toLocaleString('en-US')}\`
+- **Training Rounds (rounds):** \`${profile.rounds}\`
+- **Word Repetition Mode:** \`${profile.wordRepetitionMode}\`
+- **Max Repeats Per Word:** \`${profile.maxRepeatsPerWord}x\`
+
+## 4. Training & Decoding Pipeline
+- **Default Training Method:** \`${profile.trainingMethod || 'gemini4_hydrogen'}\`
+- **Auto-Evolution Enabled:** \`${profile.autoEvolveEnabled}\`
+- **Strict Anti-Hallucination Grounding:** \`${profile.strictGrounding ?? true}\`
+
+## 5. Instructions for AI Recreation
+When building or recreating this model template in a target AI framework:
+1. Initialize a multi-head Transformer with RMSNorm and SwiGLU feed-forward layers matching the dimensions above.
+2. Configure polysemy slot routing where each base token supports multiple contextual variants.
+3. Apply contrastive search and top-p nucleus sampling with strict grounding validation.
+4. Integrate the 3-phase curriculum training pipeline (Self-Supervised Pretraining -> SFT -> Contrastive DPO Alignment).
+`;
+}
+

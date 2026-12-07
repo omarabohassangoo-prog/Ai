@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   Building2,
   Mail,
@@ -18,7 +19,7 @@ interface EnterpriseB2BSectionProps {
   onOpenCertificate?: () => void;
 }
 
-export function EnterpriseB2BSection({
+export const EnterpriseB2BSection = memo(function EnterpriseB2BSection({
   snapshot,
   lang,
   onOpenCertificate,
@@ -241,4 +242,4 @@ export function EnterpriseB2BSection({
       </div>
     </section>
   );
-}
+});

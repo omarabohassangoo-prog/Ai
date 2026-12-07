@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Cpu,
   Download,
+  FileCode,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
@@ -16,6 +17,7 @@ import {
   assessArchitectureScale,
   buildGemini4HydrogenProfile,
   DEFAULT_GEMINI4_TEMPLATE_OPTIONS,
+  generateModelMarkdownBlueprint,
   MACRO_SCALE_PRESETS,
   MODEL_AUTO_PROFILES,
 } from '../engine/likeMeEngine';
@@ -42,6 +44,7 @@ interface ModelAutoProfileBarProps {
     config: NetworkArchitectureConfig,
     assessment: ArchitectureScaleAssessment
   ) => void;
+  onSaveMarkdownBlueprint?: (filename: string, content: string) => void;
 }
 
 function profileIcon(id: ModelAutoProfile['id']) {
@@ -101,15 +104,27 @@ export function ModelAutoProfileBar({
   onConfirmPendingProfile,
   onCancelPendingProfile,
   onExportBlueprint,
+  onSaveMarkdownBlueprint,
 }: ModelAutoProfileBarProps) {
   const t = DICTIONARIES[lang] || DICTIONARIES.ar;
   const activeProfile = MODEL_AUTO_PROFILES.find((p) => p.id === activeProfileId);
   const isRtl = lang === 'ar';
 
   const [showGemini4Customizer, setShowGemini4Customizer] = useState<boolean>(false);
+  const [copiedProfileId, setCopiedProfileId] = useState<string | null>(null);
   const [templateOpts, setTemplateOpts] = useState<Gemini4HydrogenTemplateOptions>(
     DEFAULT_GEMINI4_TEMPLATE_OPTIONS
   );
+
+  const handleCopyProfileMd = async (pId: string) => {
+    const md = generateModelMarkdownBlueprint(pId);
+    onSaveMarkdownBlueprint?.(`blueprint-${pId}.md`, md);
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopiedProfileId(pId);
+      window.setTimeout(() => setCopiedProfileId(null), 2000);
+    } catch {}
+  };
 
   const getLocalizedProfileInfo = (id: ModelAutoProfile['id']) => {
     switch (id) {
@@ -293,6 +308,24 @@ export function ModelAutoProfileBar({
                   </span>
 
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyProfileMd(profile.id)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-300 hover:text-indigo-200 cursor-pointer"
+                      title={t.reportCopyMarkdownBtn}
+                    >
+                      {copiedProfileId === profile.id ? (
+                        <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                      ) : (
+                        <FileCode className="h-3 w-3 text-indigo-400" aria-hidden="true" />
+                      )}
+                      <span>
+                        {copiedProfileId === profile.id
+                          ? t.reportMarkdownCopied
+                          : t.reportCopyMarkdownBtn}
+                      </span>
+                    </button>
+
                     {profile.id === 'gemini4_hydrogen' && (
                       <button
                         type="button"

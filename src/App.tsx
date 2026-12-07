@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArchitectureInspector } from './components/ArchitectureInspector';
 import { ChatPanel } from './components/ChatPanel';
 import { MetricsOverview } from './components/MetricsOverview';
@@ -22,14 +22,40 @@ import {
   formatCompactCountAr,
   LikeMeEngine,
   parseImportedModelFile,
+  type ParsedImportedModelResult,
 } from './engine/likeMeEngine';
+import {
+  clearAppStateDiskFolder,
+  clearDiskWarehouse,
+  clearReportsDiskFolder,
+  clearTrainingDiskFolder,
+  deleteZipArchiveFromProjectFolder,
+  getDefaultZipFilename,
+  getDiskWarehouseStatus,
+  loadAppStateFromDiskFolder,
+  loadFromDiskWarehouse,
+  loadTrainingFromDiskFolder,
+  loadZipArchiveFromProjectFolder,
+  previewAppStateDiskFile,
+  previewDiskWarehouseFile,
+  previewReportDiskFile,
+  previewTrainingDiskFile,
+  saveAppStateToDiskFolder,
+  saveReportToDiskFolder,
+  saveTrainingToDiskFolder,
+  saveZipArchiveToProjectFolder,
+  saveZipBlobToProjectFolder,
+  syncEngineToDiskWarehouse,
+} from './services/diskWarehouse';
 import { ModelAutoProfileBar } from './components/ModelAutoProfileBar';
 import { EnterpriseB2BSection } from './components/EnterpriseB2BSection';
 import { QualityCertificateModal } from './components/QualityCertificateModal';
 import type {
+  AppWorkspaceSettings,
   ArchitectureScaleAssessment,
   DecodingMethod,
   DecodingOptions,
+  DiskWarehouseStatus,
   GenerationMode,
   LearnedExample,
   LogEntry,
@@ -40,6 +66,7 @@ import type {
   NetworkPhase,
   NetworkTelemetry,
   ReplyStrategy,
+  TrainingDiskConfig,
   TrainingMethod,
   TrainingProgress,
   WarehouseFormatId,
@@ -92,6 +119,13 @@ export default function App() {
   const [isThinking, setIsThinking] = useState<boolean>(false);
   const [activeThinking, setActiveThinking] = useState<string[] | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [diskStatus, setDiskStatus] = useState<DiskWarehouseStatus | null>(null);
+  const [isDiskSyncing, setIsDiskSyncing] = useState<boolean>(false);
+  const diskSyncTimerRef = useRef<number | null>(null);
+  const trainingSyncTimerRef = useRef<number | null>(null);
+  const appStateSyncTimerRef = useRef<number | null>(null);
+  const hasHydratedDiskRef = useRef<boolean>(false);
+  const skipNextTrainingAutoSyncRef = useRef<boolean>(false);
 
   const [snapshot, setSnapshot] = useState<ModelSnapshot>(() =>
     engineRef.current.getSnapshot(0)
@@ -150,6 +184,463 @@ export default function App() {
     setExamples([...engine.examples]);
     setTelemetry({ ...engine.lastTelemetry });
   }, []);
+
+  const persistTrainingFolder = useCallback(
+    async (options?: {
+      trainTextOverride?: string;
+      configOverride?: Partial<Omit<TrainingDiskConfig, 'savedAt'>>;
+      announce?: boolean;
+    }) => {
+      const engine = engineRef.current;
+      const targetText = options?.trainTextOverride ?? trainText;
+      const config: TrainingDiskConfig = {
+        slots: clampSlots(options?.configOverride?.slots ?? slots),
+        rounds: clampRounds(options?.configOverride?.rounds ?? rounds),
+        wordRepetitionMode:
+          options?.configOverride?.wordRepetitionMode ?? wordRepetitionMode,
+        maxRepeatsPerWord: clampMaxRepeats(
+          options?.configOverride?.maxRepeatsPerWord ?? maxRepeatsPerWord
+        ),
+        trainingMethod:
+          options?.configOverride?.trainingMethod ?? trainingMethod,
+        onlineLearningEnabled:
+          options?.configOverride?.onlineLearningEnabled ?? onlineLearningEnabled,
+        savedAt: new Date().toISOString(),
+      };
+      const res = await saveTrainingToDiskFolder(engine, targetText, config);
+      if (res.status) {
+        setDiskStatus(res.status);
+      }
+      if (options?.announce) {
+        if (res.ok) {
+          appendLog(
+            `تم حفظ بيانات التدريب والشرائح في مجلد src/training/ (${res.status?.trainingFiles.length ?? 0} ملف · ${res.durationMs ?? 0}ms).`,
+            'success'
+          );
+        } else {
+          appendLog('تعذر حفظ مجلد التدريب المحلي src/training/.', 'error');
+        }
+      }
+      return res;
+    },
+    [
+      appendLog,
+      maxRepeatsPerWord,
+      onlineLearningEnabled,
+      rounds,
+      slots,
+      trainText,
+      trainingMethod,
+      wordRepetitionMode,
+    ]
+  );
+
+  const scheduleTrainingSync = useCallback(
+    (delayMs = 450) => {
+      if (trainingSyncTimerRef.current !== null) {
+        window.clearTimeout(trainingSyncTimerRef.current);
+      }
+      trainingSyncTimerRef.current = window.setTimeout(() => {
+        trainingSyncTimerRef.current = null;
+        void persistTrainingFolder();
+      }, delayMs);
+    },
+    [persistTrainingFolder]
+  );
+
+  const persistToDiskWarehouse = useCallback(
+    async (
+      options?: {
+        format?: WarehouseFormatId;
+        personaOverride?: string;
+        messagesOverride?: MemoryMessage[];
+        announce?: boolean;
+        includeZip?: boolean;
+      }
+    ) => {
+      const engine = engineRef.current;
+      if (engine.vocab.length === 0 && engine.examples.length === 0) return;
+      const targetFormat =
+        options?.format ?? diskStatus?.warehouseFormat ?? 'gemini4_hydrogen';
+      const targetPersona = options?.personaOverride ?? persona;
+      const targetMessages = options?.messagesOverride ?? messages;
+      setIsDiskSyncing(true);
+      try {
+        const res = await syncEngineToDiskWarehouse(
+          engine,
+          targetPersona,
+          targetMessages,
+          targetFormat
+        );
+        let latestStatus = res.status;
+
+        if (res.diskAvailable) {
+          const trainRes = await saveTrainingToDiskFolder(engine, trainText, {
+            slots: clampSlots(engine.slots),
+            rounds: clampRounds(engine.rounds),
+            wordRepetitionMode: engine.wordRepetitionMode,
+            maxRepeatsPerWord: clampMaxRepeats(engine.maxRepeatsPerWord),
+            trainingMethod: engine.trainingMethod,
+            onlineLearningEnabled: engine.onlineLearningEnabled,
+            savedAt: new Date().toISOString(),
+          });
+          if (trainRes.status) {
+            latestStatus = trainRes.status;
+          }
+        }
+
+        const shouldWriteZip = options?.includeZip ?? Boolean(options?.announce);
+        if (shouldWriteZip && res.diskAvailable) {
+          const zipRes = await saveZipArchiveToProjectFolder(
+            engine,
+            targetPersona,
+            targetMessages,
+            targetFormat
+          );
+          if (zipRes.status) {
+            latestStatus = zipRes.status;
+          }
+        }
+
+        if (latestStatus) {
+          setDiskStatus(latestStatus);
+        }
+        if (options?.announce && res.ok) {
+          appendLog(
+            `تم حفظ المخزن في src/warehouse/ والتدريب في src/training/ وحزمة ZIP داخل src/warehouse-zips/ (${latestStatus?.filesCount ?? 0} ملف · ${formatBytesCompact(latestStatus?.totalDiskBytes ?? 0)} · ${res.durationMs ?? 0}ms).`,
+            'success'
+          );
+        }
+      } finally {
+        setIsDiskSyncing(false);
+      }
+    },
+    [appendLog, diskStatus?.warehouseFormat, messages, persona, trainText]
+  );
+
+  const scheduleDiskSync = useCallback(
+    (
+      personaOverride?: string,
+      messagesOverride?: MemoryMessage[],
+      delayMs = 450
+    ) => {
+      if (diskSyncTimerRef.current !== null) {
+        window.clearTimeout(diskSyncTimerRef.current);
+      }
+      diskSyncTimerRef.current = window.setTimeout(() => {
+        diskSyncTimerRef.current = null;
+        void persistToDiskWarehouse({
+          personaOverride,
+          messagesOverride,
+        });
+      }, delayMs);
+    },
+    [persistToDiskWarehouse]
+  );
+
+  const persistAppStateFolder = useCallback(async () => {
+    const engine = engineRef.current;
+    const settings: AppWorkspaceSettings = {
+      lang,
+      persona,
+      generationMode,
+      decodingOptions,
+      architecture: {
+        dim: engine.dim,
+        numHeads: engine.numHeads,
+        layersCount: engine.layersCount,
+        hiddenDim: engine.hiddenDim,
+        contextLength: engine.contextLength,
+        subwordBuckets: engine.subwordBuckets,
+      },
+      autoEvolveEnabled: engine.autoEvolveEnabled,
+      strictGroundingEnabled: engine.strictGroundingEnabled,
+      slots: clampSlots(slots),
+      rounds: clampRounds(rounds),
+      wordRepetitionMode,
+      maxRepeatsPerWord: clampMaxRepeats(maxRepeatsPerWord),
+      trainingMethod,
+      onlineLearningEnabled,
+      updatedAt: new Date().toISOString(),
+    };
+    const res = await saveAppStateToDiskFolder({
+      settings,
+      messages,
+      logs,
+    });
+    if (res.status) {
+      setDiskStatus(res.status);
+    }
+  }, [
+    decodingOptions,
+    generationMode,
+    lang,
+    logs,
+    maxRepeatsPerWord,
+    messages,
+    onlineLearningEnabled,
+    persona,
+    rounds,
+    slots,
+    trainingMethod,
+    wordRepetitionMode,
+  ]);
+
+  const scheduleAppStateSync = useCallback(
+    (delayMs = 450) => {
+      if (appStateSyncTimerRef.current !== null) {
+        window.clearTimeout(appStateSyncTimerRef.current);
+      }
+      appStateSyncTimerRef.current = window.setTimeout(() => {
+        appStateSyncTimerRef.current = null;
+        void persistAppStateFolder();
+      }, delayMs);
+    },
+    [persistAppStateFolder]
+  );
+
+  const applyLoadedDiskWarehouse = useCallback(
+    (announceEmpty = false) => {
+      hasHydratedDiskRef.current = false;
+      void (async () => {
+        try {
+          const [loaded, trainLoaded, appStateLoaded] = await Promise.all([
+            loadFromDiskWarehouse(),
+            loadTrainingFromDiskFolder(),
+            loadAppStateFromDiskFolder(),
+          ]);
+
+          const latestStatus =
+            appStateLoaded.status ?? trainLoaded.status ?? loaded.status;
+          if (latestStatus) {
+            setDiskStatus(latestStatus);
+          } else if (
+            !loaded.diskAvailable &&
+            !trainLoaded.diskAvailable &&
+            !appStateLoaded.diskAvailable
+          ) {
+            const st = await getDiskWarehouseStatus();
+            setDiskStatus(st);
+            return;
+          }
+
+          const engine = engineRef.current;
+
+          if (appStateLoaded.exists && appStateLoaded.settings) {
+            const st = appStateLoaded.settings;
+            if (typeof st.lang === 'string' && st.lang in DICTIONARIES) {
+              setLang(st.lang as AppLanguage);
+            }
+            if (
+              st.generationMode === 'gemini4_hydrogen' ||
+              st.generationMode === 'adaptive' ||
+              st.generationMode === 'generative' ||
+              st.generationMode === 'weight_only'
+            ) {
+              setGenerationMode(st.generationMode);
+            }
+            if (st.decodingOptions && typeof st.decodingOptions === 'object') {
+              setDecodingOptions((prev) => ({
+                ...prev,
+                ...st.decodingOptions,
+              }));
+            }
+            if (typeof st.persona === 'string' && st.persona.trim().length > 0) {
+              setPersona(st.persona);
+            }
+            if (typeof st.autoEvolveEnabled === 'boolean') {
+              engine.autoEvolveEnabled = st.autoEvolveEnabled;
+            }
+            if (typeof st.strictGroundingEnabled === 'boolean') {
+              engine.strictGroundingEnabled = st.strictGroundingEnabled;
+            }
+          }
+
+          if (trainLoaded.exists && typeof trainLoaded.corpusText === 'string') {
+            if (trainLoaded.corpusText.length > 0 || announceEmpty) {
+              setTrainText(trainLoaded.corpusText);
+            }
+          }
+
+          let restoredMsgCount = 0;
+          if (loaded.exists && loaded.state) {
+            engine.hydrateState(loaded.state);
+            if (loaded.persona) {
+              setPersona(loaded.persona);
+            }
+            if (
+              appStateLoaded.exists &&
+              Array.isArray(appStateLoaded.messages)
+            ) {
+              setMessages(appStateLoaded.messages);
+              restoredMsgCount = appStateLoaded.messages.length;
+            } else if (Array.isArray(loaded.memory)) {
+              const restoredMsgs: MemoryMessage[] = loaded.memory.map(
+                (item, idx) => ({
+                  id: `disk-${Date.now()}-${idx}`,
+                  role: item.role === 'user' ? 'user' : 'ai',
+                  text: item.text,
+                  timestamp: formatNow(),
+                })
+              );
+              setMessages(restoredMsgs);
+              restoredMsgCount = restoredMsgs.length;
+            }
+            setSlots(engine.slots);
+            setRounds(engine.rounds);
+            setWordRepetitionMode(engine.wordRepetitionMode);
+            setMaxRepeatsPerWord(engine.maxRepeatsPerWord);
+            setTrainingMethod(engine.trainingMethod);
+            setOnlineLearningEnabled(engine.onlineLearningEnabled);
+            syncModelState(restoredMsgCount);
+          } else {
+            if (
+              appStateLoaded.exists &&
+              appStateLoaded.settings?.architecture &&
+              typeof appStateLoaded.settings.architecture === 'object'
+            ) {
+              engine.setArchitectureConfig(appStateLoaded.settings.architecture);
+            }
+            const fallbackCfg =
+              trainLoaded.config ?? appStateLoaded.settings ?? null;
+            if (fallbackCfg) {
+              if (typeof fallbackCfg.slots === 'number') {
+                const s = clampSlots(fallbackCfg.slots);
+                setSlots(s);
+                engine.setSlotsPerWord(s);
+              }
+              if (typeof fallbackCfg.rounds === 'number') {
+                const r = clampRounds(fallbackCfg.rounds);
+                setRounds(r);
+                engine.rounds = r;
+              }
+              if (
+                fallbackCfg.wordRepetitionMode === 'unique' ||
+                fallbackCfg.wordRepetitionMode === 'allow_repeat'
+              ) {
+                setWordRepetitionMode(fallbackCfg.wordRepetitionMode);
+                engine.wordRepetitionMode = fallbackCfg.wordRepetitionMode;
+              }
+              if (typeof fallbackCfg.maxRepeatsPerWord === 'number') {
+                const m = clampMaxRepeats(fallbackCfg.maxRepeatsPerWord);
+                setMaxRepeatsPerWord(m);
+                engine.maxRepeatsPerWord = m;
+              }
+              if (fallbackCfg.trainingMethod) {
+                setTrainingMethod(fallbackCfg.trainingMethod);
+                engine.trainingMethod = fallbackCfg.trainingMethod;
+              }
+              if (typeof fallbackCfg.onlineLearningEnabled === 'boolean') {
+                setOnlineLearningEnabled(fallbackCfg.onlineLearningEnabled);
+                engine.onlineLearningEnabled = fallbackCfg.onlineLearningEnabled;
+              }
+            }
+            if (
+              appStateLoaded.exists &&
+              Array.isArray(appStateLoaded.messages)
+            ) {
+              setMessages(appStateLoaded.messages);
+              restoredMsgCount = appStateLoaded.messages.length;
+            }
+            syncModelState(restoredMsgCount);
+            if (announceEmpty) {
+              appendLog('مجلد المخزن المحلي src/warehouse/ جاهز وفارغ حالياً.', 'info');
+            }
+          }
+
+          if (
+            appStateLoaded.exists &&
+            Array.isArray(appStateLoaded.logs) &&
+            appStateLoaded.logs.length > 0
+          ) {
+            setLogs(appStateLoaded.logs.slice(-150));
+          } else {
+            if (loaded.exists && loaded.state) {
+              appendLog(
+                `تم تحميل النموذج والأوزان تلقائياً من مجلد src/warehouse/ (${engine.vocab.length} كلمة · ${engine.examples.length} مثال).`,
+                'success'
+              );
+            }
+            if (
+              trainLoaded.exists &&
+              (trainLoaded.corpusText?.trim().length ?? 0) > 0
+            ) {
+              appendLog(
+                'تم استعادة نصوص وإعدادات التدريب تلقائياً من مجلد src/training/.',
+                'info'
+              );
+            }
+          }
+        } finally {
+          window.setTimeout(() => {
+            hasHydratedDiskRef.current = true;
+          }, 80);
+        }
+      })();
+    },
+    [appendLog, syncModelState]
+  );
+
+  useEffect(() => {
+    applyLoadedDiskWarehouse(false);
+    return () => {
+      if (diskSyncTimerRef.current !== null) {
+        window.clearTimeout(diskSyncTimerRef.current);
+      }
+      if (trainingSyncTimerRef.current !== null) {
+        window.clearTimeout(trainingSyncTimerRef.current);
+      }
+      if (appStateSyncTimerRef.current !== null) {
+        window.clearTimeout(appStateSyncTimerRef.current);
+      }
+    };
+  }, [applyLoadedDiskWarehouse]);
+
+  useEffect(() => {
+    if (!hasHydratedDiskRef.current || progress.active) return;
+    if (skipNextTrainingAutoSyncRef.current) {
+      skipNextTrainingAutoSyncRef.current = false;
+      return;
+    }
+    scheduleTrainingSync(450);
+  }, [
+    trainText,
+    slots,
+    rounds,
+    wordRepetitionMode,
+    maxRepeatsPerWord,
+    trainingMethod,
+    onlineLearningEnabled,
+    progress.active,
+    scheduleTrainingSync,
+  ]);
+
+  useEffect(() => {
+    if (!hasHydratedDiskRef.current || progress.active) return;
+    scheduleAppStateSync(450);
+  }, [
+    lang,
+    persona,
+    generationMode,
+    decodingOptions,
+    snapshot.dim,
+    snapshot.numHeads,
+    snapshot.layersCount,
+    snapshot.hiddenDim,
+    snapshot.contextLength,
+    snapshot.subwordBuckets,
+    snapshot.selfReport.autoEvolveEnabled,
+    slots,
+    rounds,
+    wordRepetitionMode,
+    maxRepeatsPerWord,
+    trainingMethod,
+    onlineLearningEnabled,
+    messages,
+    logs,
+    progress.active,
+    scheduleAppStateSync,
+  ]);
 
   const handleSlotsChange = (raw: number) => {
     setSlots(raw);
@@ -305,6 +796,26 @@ export default function App() {
     );
   };
 
+  const handleSaveReportToFolder = useCallback(
+    (filename: string, content: string) => {
+      void (async () => {
+        const res = await saveReportToDiskFolder(filename, content);
+        if (res.status) {
+          setDiskStatus(res.status);
+        }
+        if (res.ok) {
+          appendLog(
+            `تم حفظ الملف داخل مجلد المشروع: src/reports/${res.filename ?? filename} (${formatBytesCompact(res.sizeBytes ?? content.length)}).`,
+            'success'
+          );
+        } else {
+          appendLog(`تعذر حفظ الملف داخل src/reports/${filename}.`, 'error');
+        }
+      })();
+    },
+    [appendLog]
+  );
+
   const handleExportBlueprint = (
     config: NetworkArchitectureConfig,
     assessment: ArchitectureScaleAssessment
@@ -339,17 +850,10 @@ export default function App() {
         total_train_steps: engine.totalTrain,
       },
     };
-    const blob = new Blob([JSON.stringify(blueprint, null, 2)], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `like-me-blueprint-${config.layersCount}x${config.dim}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    const filename = `like-me-blueprint-${config.layersCount}x${config.dim}.json`;
+    handleSaveReportToFolder(filename, JSON.stringify(blueprint, null, 2));
     appendLog(
-      `تم تصدير مخطط البنية (${config.layersCount}×${config.dim} · ~${formatCompactCountAr(assessment.sharedParams)} معامِل · ${formatBytesCompact(assessment.adamWBytes)} RAM).`,
+      `تم حفظ مخطط البنية في src/reports/${filename} (${config.layersCount}×${config.dim} · ~${formatCompactCountAr(assessment.sharedParams)} معامِل · ${formatBytesCompact(assessment.adamWBytes)} RAM).`,
       'success'
     );
   };
@@ -388,6 +892,17 @@ export default function App() {
     engine.onlineLearningEnabled = onlineLearningEnabled;
     engine.setWordRepetitionPolicy(wordRepetitionMode, activeMaxRepeats);
     shouldStopRef.current = false;
+    void persistTrainingFolder({
+      trainTextOverride: trainText,
+      configOverride: {
+        slots: activeSlots,
+        rounds: activeRounds,
+        wordRepetitionMode,
+        maxRepeatsPerWord: activeMaxRepeats,
+        trainingMethod,
+        onlineLearningEnabled,
+      },
+    });
 
     const total = lines.length * activeRounds;
     let done = 0;
@@ -433,8 +948,8 @@ export default function App() {
                 currentLoss: msg.currentLoss,
                 trainingMethod,
               });
-              setSnapshot(msg.snapshot);
-              setTelemetry(msg.telemetry);
+              if (msg.snapshot) setSnapshot(msg.snapshot);
+              if (msg.telemetry) setTelemetry(msg.telemetry);
             } else if (msg.type === 'complete') {
               done = msg.done;
               latestLoss = msg.latestLoss;
@@ -459,6 +974,7 @@ export default function App() {
               worker.terminate();
               workerRef.current = null;
               workerSucceeded = true;
+              void persistToDiskWarehouse({ announce: true });
               resolve();
             }
           };
@@ -536,6 +1052,7 @@ export default function App() {
           }
         }
       }
+      void persistToDiskWarehouse({ announce: true });
     }
 
     await sleep(600);
@@ -656,6 +1173,7 @@ export default function App() {
     setTelemetry({ ...engine.lastTelemetry });
 
     appendLog(`سألت: "${query}" — رد بعد تفكير: "${replyText}"`, 'info');
+    scheduleDiskSync(persona, finalMessages);
     setTimeout(() => setNetworkPhase('idle'), 900);
   };
 
@@ -675,6 +1193,7 @@ export default function App() {
     );
     syncModelState(messages.length);
     appendLog(res.summary, positive ? 'success' : 'warn');
+    scheduleDiskSync();
   };
 
   const handleRequestDpoCompare = (msgId: string) => {
@@ -724,12 +1243,16 @@ export default function App() {
     );
     syncModelState(messages.length);
     appendLog(res.summary, 'success');
+    scheduleDiskSync();
   };
 
   const handleClearChat = () => {
     setMessages([]);
     setSnapshot(engineRef.current.getSnapshot(0));
-    appendLog('تم مسح ذاكرة المحادثة.', 'info');
+    void clearAppStateDiskFolder('chat').then((res) => {
+      if (res.status) setDiskStatus(res.status);
+    });
+    appendLog('تم مسح ذاكرة المحادثة وتحديث مجلد src/app-state/.', 'info');
   };
 
   const handleExportZip = async (
@@ -738,10 +1261,11 @@ export default function App() {
     if (isExporting) return;
     setIsExporting(true);
     const isGemini4 = warehouseFormat === 'gemini4_hydrogen';
+    const zipFilename = getDefaultZipFilename(warehouseFormat);
     appendLog(
       isGemini4
-        ? 'جارٍ تجهيز مخزن تدريب Gemini 4 Hydrogen (curriculum_shards + replay_buffer + weights_sparse)...'
-        : 'جارٍ تجهيز حزمة النموذج والأوزان للتصدير...',
+        ? 'جارٍ تجهيز وحفظ مخزن تدريب Gemini 4 Hydrogen داخل مجلد المشروع...'
+        : 'جارٍ تجهيز وحفظ حزمة النموذج والأوزان داخل مجلد المشروع...',
       'info'
     );
     try {
@@ -754,30 +1278,29 @@ export default function App() {
         simplifiedMemory,
         warehouseFormat
       );
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = isGemini4
-        ? 'gemini4-hydrogen-warehouse.zip'
-        : 'مشروع-50000.zip';
-      link.click();
-      URL.revokeObjectURL(url);
+      const savedZip = await saveZipBlobToProjectFolder(blob, zipFilename);
+      if (savedZip.status) {
+        setDiskStatus(savedZip.status);
+      }
       appendLog(
-        isGemini4
-          ? 'تم تصدير مخزن Gemini 4 Hydrogen للتدريب بنجاح (gemini4-hydrogen-warehouse.zip · /training/* + /weights/* + /vector/* + /graph/*).'
-          : 'تم تصدير مخزن المشروع المتكامل بنجاح (مشروع-50000.zip · weights_sparse.npz + vectors.npy + graph CSV + RAG + cache).',
-        'success'
+        savedZip.ok
+          ? `تم حفظ حزمة ZIP داخل مجلد المشروع: src/warehouse-zips/${zipFilename} (${formatBytesCompact(savedZip.sizeBytes ?? blob.size)}).`
+          : 'تعذر حفظ ملف ZIP في مجلد المشروع.',
+        savedZip.ok ? 'success' : 'error'
       );
     } catch {
-      appendLog('تعذر تصدير ملف النموذج.', 'error');
+      appendLog('تعذر تجهيز حزمة النموذج.', 'error');
     } finally {
       setIsExporting(false);
     }
   };
 
-  const handleImportFile = async (file: File) => {
-    try {
-      const { modelData, weightsData } = await parseImportedModelFile(file);
+  const applyImportedParsedResult = useCallback(
+    (
+      { modelData, weightsData }: ParsedImportedModelResult,
+      sourceLabel?: string,
+      skipZipOverwrite = false
+    ) => {
       const importedMeta = engineRef.current.applyImportedModel(
         modelData,
         weightsData
@@ -806,9 +1329,23 @@ export default function App() {
       setOnlineLearningEnabled(engineRef.current.onlineLearningEnabled);
       syncModelState(nextMessages.length);
       appendLog(
-        `تم استيراد النموذج بنجاح — المفردات: ${engineRef.current.vocab.length} · الأمثلة: ${engineRef.current.examples.length}`,
+        `تم ${sourceLabel ? `استعادة النموذج من ${sourceLabel}` : 'استيراد النموذج'} بنجاح — المفردات: ${engineRef.current.vocab.length} · الأمثلة: ${engineRef.current.examples.length}`,
         'success'
       );
+      void persistToDiskWarehouse({
+        messagesOverride: nextMessages,
+        personaOverride: importedMeta.persona ?? persona,
+        announce: !skipZipOverwrite,
+        includeZip: !skipZipOverwrite,
+      });
+    },
+    [appendLog, messages, persistToDiskWarehouse, persona, syncModelState]
+  );
+
+  const handleImportFile = async (file: File) => {
+    try {
+      const parsed = await parseImportedModelFile(file);
+      applyImportedParsedResult(parsed);
     } catch {
       appendLog(
         'الملف غير صالح — يرجى اختيار ملف model.json أو حزمة ZIP مصدرة من نفس النسخة.',
@@ -816,6 +1353,120 @@ export default function App() {
       );
     }
   };
+
+  const handleSaveZipToFolder = useCallback(
+    (warehouseFormat: WarehouseFormatId) => {
+      void (async () => {
+        const filename = getDefaultZipFilename(warehouseFormat);
+        setIsDiskSyncing(true);
+        try {
+          const res = await saveZipArchiveToProjectFolder(
+            engineRef.current,
+            persona,
+            messages,
+            warehouseFormat,
+            filename
+          );
+          if (res.status) {
+            setDiskStatus(res.status);
+          }
+          if (res.ok) {
+            appendLog(
+              `تم حفظ مخزن ZIP داخل مجلد المشروع: src/warehouse-zips/${filename} (${formatBytesCompact(res.sizeBytes ?? 0)}).`,
+              'success'
+            );
+          } else {
+            appendLog('تعذر حفظ ملف ZIP في مجلد المشروع.', 'error');
+          }
+        } finally {
+          setIsDiskSyncing(false);
+        }
+      })();
+    },
+    [appendLog, messages, persona]
+  );
+
+  const handleRestoreZipFromFolder = useCallback(
+    (filename: string) => {
+      void (async () => {
+        setIsDiskSyncing(true);
+        try {
+          const parsed = await loadZipArchiveFromProjectFolder(filename);
+          applyImportedParsedResult(parsed, `src/warehouse-zips/${filename}`, true);
+        } catch {
+          appendLog(`تعذر استعادة ملف ZIP (${filename}).`, 'error');
+        } finally {
+          setIsDiskSyncing(false);
+        }
+      })();
+    },
+    [appendLog, applyImportedParsedResult]
+  );
+
+  const handleDeleteZipFromFolder = useCallback(
+    (filename: string) => {
+      void (async () => {
+        const res = await deleteZipArchiveFromProjectFolder(filename);
+        if (res.status) {
+          setDiskStatus(res.status);
+        }
+        if (res.ok) {
+          appendLog(`تم حذف الحزمة src/warehouse-zips/${filename}.`, 'warn');
+        }
+      })();
+    },
+    [appendLog]
+  );
+
+  const handleClearDiskFolder = useCallback(() => {
+    void (async () => {
+      const res = await clearDiskWarehouse();
+      if (res.status) {
+        setDiskStatus(res.status);
+      }
+      if (res.ok) {
+        appendLog('تم تفريغ مجلد المخزن المحلي src/warehouse/ بالكامل.', 'warn');
+      }
+    })();
+  }, [appendLog]);
+
+  const handleSaveTrainingFolder = useCallback(() => {
+    void persistTrainingFolder({ announce: true });
+  }, [persistTrainingFolder]);
+
+  const handleClearTrainingFolder = useCallback(() => {
+    if (trainingSyncTimerRef.current !== null) {
+      window.clearTimeout(trainingSyncTimerRef.current);
+      trainingSyncTimerRef.current = null;
+    }
+    void (async () => {
+      const res = await clearTrainingDiskFolder();
+      if (res.status) {
+        setDiskStatus(res.status);
+      }
+      if (res.ok) {
+        setTrainText((prev) => {
+          if (prev !== '') {
+            skipNextTrainingAutoSyncRef.current = true;
+          }
+          return '';
+        });
+        appendLog('تم تفريغ مجلد التدريب المحلي src/training/ بالكامل.', 'warn');
+      }
+    })();
+  }, [appendLog]);
+
+  const handleClearReportsFolder = useCallback(() => {
+    void (async () => {
+      const res = await clearReportsDiskFolder();
+      if (res.status) {
+        setDiskStatus(res.status);
+      }
+      if (res.ok) {
+        appendLog('تم تفريغ مجلد المخططات والتقارير المحلي src/reports/.', 'warn');
+      }
+    })();
+  }, [appendLog]);
 
   const handleResetAll = () => {
     shouldStopRef.current = true;
@@ -830,6 +1481,10 @@ export default function App() {
     setNetworkPhase('idle');
     setProgress((prev) => ({ ...prev, active: false }));
     syncModelState(0);
+    handleClearDiskFolder();
+    void clearAppStateDiskFolder('chat').then((res) => {
+      if (res.status) setDiskStatus(res.status);
+    });
     appendLog('تم تصفير النموذج والأوزان والذاكرة بالكامل.', 'warn');
   };
 
@@ -868,6 +1523,9 @@ export default function App() {
     setExamples([...engine.examples]);
     setTelemetry({ ...engine.lastTelemetry });
     appendLog(evo.summary, evo.ran ? 'success' : 'warn');
+    if (evo.ran) {
+      scheduleDiskSync();
+    }
     setTimeout(() => setNetworkPhase('idle'), 700);
   };
 
@@ -971,6 +1629,7 @@ export default function App() {
           }}
           onCancelPendingProfile={() => setPendingAutoProfile(null)}
           onExportBlueprint={handleExportBlueprint}
+          onSaveMarkdownBlueprint={handleSaveReportToFolder}
         />
 
         {/* Enterprise B2B Market Section (7 Languages) */}
@@ -1010,6 +1669,7 @@ export default function App() {
           snapshot={snapshot}
           lang={lang}
           onAskFullReport={handleAskFullReport}
+          onSaveReportFile={handleSaveReportToFolder}
         />
 
         {/* Row 1: Chat & Thinking + Reply Method Explanation */}
@@ -1091,11 +1751,33 @@ export default function App() {
           examples={examples}
           logs={logs}
           lang={lang}
+          diskStatus={diskStatus}
+          isDiskSyncing={isDiskSyncing}
           onExportZip={handleExportZip}
           onImportFile={handleImportFile}
           onResetAll={handleResetAll}
-          onClearLogs={() => setLogs([])}
+          onClearLogs={() => {
+            setLogs([]);
+            void clearAppStateDiskFolder('logs').then((res) => {
+              if (res.status) setDiskStatus(res.status);
+            });
+          }}
           onLoadWarehouseReplay={handleStageWarehouseReplay}
+          onSaveDiskWarehouse={(fmt) =>
+            void persistToDiskWarehouse({ format: fmt, announce: true })
+          }
+          onReloadDiskWarehouse={() => applyLoadedDiskWarehouse(true)}
+          onClearDiskWarehouse={handleClearDiskFolder}
+          onPreviewDiskFile={previewDiskWarehouseFile}
+          onSaveZipToFolder={handleSaveZipToFolder}
+          onRestoreZipFromFolder={handleRestoreZipFromFolder}
+          onDeleteZipFromFolder={handleDeleteZipFromFolder}
+          onSaveTrainingFolder={handleSaveTrainingFolder}
+          onClearTrainingFolder={handleClearTrainingFolder}
+          onPreviewTrainingFile={previewTrainingDiskFile}
+          onPreviewAppStateFile={previewAppStateDiskFile}
+          onPreviewReportFile={previewReportDiskFile}
+          onClearReportsFolder={handleClearReportsFolder}
         />
       </main>
 

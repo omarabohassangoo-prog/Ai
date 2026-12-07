@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { DICTIONARIES, type AppLanguage } from '../types/i18n';
 import type { ModelSnapshot } from '../types/model';
 
@@ -7,7 +7,7 @@ interface MetricsOverviewProps {
   lang: AppLanguage;
 }
 
-export function MetricsOverview({ snapshot, lang }: MetricsOverviewProps) {
+export const MetricsOverview = memo(function MetricsOverview({ snapshot, lang }: MetricsOverviewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const t = DICTIONARIES[lang] || DICTIONARIES.ar;
   const isRtl = lang === 'ar';
@@ -169,4 +169,4 @@ export function MetricsOverview({ snapshot, lang }: MetricsOverviewProps) {
       </div>
     </section>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Check,
@@ -86,7 +86,7 @@ function configsEqual(
   );
 }
 
-export function NeuralNetworkCanvas({
+export const NeuralNetworkCanvas = memo(function NeuralNetworkCanvas({
   telemetry,
   snapshot,
   phase,
@@ -1042,4 +1042,4 @@ export function NeuralNetworkCanvas({
       </div>
     </section>
   );
-}
+});
